@@ -351,6 +351,23 @@
   color: #ffe8c0;
 }
 
+.tvcp-browser-note,
+.tvcp-muted-help {
+  margin: 0 0 10px;
+  color: rgba(242, 245, 248, 0.5);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.tvcp-device-error {
+  display: block;
+  max-width: 320px;
+  margin-top: 4px;
+  color: #ff8f8f;
+  font-size: 0.7rem;
+  line-height: 1.35;
+}
+
 .tvcp-empty {
   font-size: 0.8rem;
   color: rgba(242, 245, 248, 0.38);

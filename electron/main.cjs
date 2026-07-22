@@ -1389,73 +1389,104 @@ ipcMain.handle('radiogarden:stream', (_event, channelId) => {
     return `http://${ip}:${port}/radio.html`
   })
 
-  // Discovers Chromecast devices on the local network via mDNS
+  // Discovers Chromecast / Google Cast devices on the local network via mDNS.
   ipcMain.handle('tv:discover', () => new Promise((resolve) => {
     let browser
-    try { browser = multicastDns() } catch { resolve([]); return }
+    try { browser = multicastDns({ multicast: true, interface: undefined }) } catch { resolve([]); return }
 
     const srvMap = new Map()
     const aMap   = new Map()
     const txtMap = new Map()
     const devices = new Map()
+    let finished = false
+
+    function key(name) {
+      return String(name || '').replace(/\.$/, '').toLowerCase()
+    }
+
+    function txtToObject(data) {
+      const kv = {}
+      for (const part of (data || [])) {
+        const s = Buffer.isBuffer(part) ? part.toString('utf8') : String(part)
+        const eq = s.indexOf('=')
+        if (eq > 0) kv[s.slice(0, eq)] = s.slice(eq + 1)
+      }
+      return kv
+    }
 
     function tryBuildDevice(instanceName) {
-      const srv = srvMap.get(instanceName)
+      const instanceKey = key(instanceName)
+      const srv = srvMap.get(instanceKey)
       if (!srv) return
-      const ip = aMap.get(srv.target) || aMap.get(srv.target.replace(/\.?$/, '.').toLowerCase())
+      const ip = aMap.get(key(srv.target))
       if (!ip) return
-      const txt = txtMap.get(instanceName) || {}
+      const txt = txtMap.get(instanceKey) || {}
       const id  = txt.id || `${ip}:${srv.port}`
       devices.set(id, {
         id,
-        name: (txt.fn || instanceName.split('.')[0]).replace(/%20/g, ' '),
+        name: (txt.fn || String(instanceName).split('.')[0]).replace(/%20/g, ' '),
         model: txt.md || '',
         ip,
         port: srv.port || 8009,
       })
     }
 
+    function ask(name, type) {
+      try { browser.query({ questions: [{ name, type }] }) } catch {}
+    }
+
     browser.on('response', ({ answers = [], additionals = [] }) => {
       for (const r of [...answers, ...additionals]) {
-        const name = (r.name || '').toLowerCase()
+        const name = key(r.name)
         if (r.type === 'SRV') {
-          srvMap.set(name, { target: (r.data.target || '').toLowerCase(), port: r.data.port })
+          srvMap.set(name, { target: key(r.data.target), port: r.data.port || 8009 })
+          ask(r.data.target, 'A')
+          ask(r.data.target, 'AAAA')
           tryBuildDevice(name)
         }
-        if (r.type === 'A') {
+        if (r.type === 'A' || r.type === 'AAAA') {
           aMap.set(name, r.data)
-          // Retry SRV entries waiting for this hostname
           for (const [n, srv] of srvMap) {
-            if (srv.target === name || srv.target === name + '.') tryBuildDevice(n)
+            if (srv.target === name) tryBuildDevice(n)
           }
         }
         if (r.type === 'TXT' && r.data) {
-          const kv = {}
-          for (const part of r.data) {
-            const s = Buffer.isBuffer(part) ? part.toString('utf8') : String(part)
-            const eq = s.indexOf('=')
-            if (eq > 0) kv[s.slice(0, eq)] = s.slice(eq + 1)
-          }
-          txtMap.set(name, kv)
+          txtMap.set(name, txtToObject(r.data))
           if (srvMap.has(name)) tryBuildDevice(name)
         }
         if (r.type === 'PTR' && r.data) {
-          tryBuildDevice((r.data || '').toLowerCase())
+          const instanceName = String(r.data || '')
+          ask(instanceName, 'SRV')
+          ask(instanceName, 'TXT')
+          tryBuildDevice(instanceName)
         }
       }
     })
 
-    // Initial query, plus a second sweep after 1.5s for slower responders
-    browser.query({ questions: [{ name: '_googlecast._tcp.local', type: 'PTR' }] })
-    const t2 = setTimeout(() => {
-      browser.query({ questions: [{ name: '_googlecast._tcp.local', type: 'PTR' }] })
-    }, 1500)
-
-    setTimeout(() => {
-      clearTimeout(t2)
+    browser.on('error', () => {
+      if (finished) return
+      finished = true
       try { browser.destroy() } catch {}
       resolve([...devices.values()])
-    }, 4000)
+    })
+
+    // Initial query, plus repeated sweeps for slower responders and sleepy TVs.
+    ask('_googlecast._tcp.local', 'PTR')
+    const t2 = setTimeout(() => {
+      ask('_googlecast._tcp.local', 'PTR')
+    }, 1200)
+    const t3 = setTimeout(() => {
+      ask('_googlecast._tcp.local', 'PTR')
+    }, 2800)
+
+    setTimeout(() => {
+      if (finished) return
+      finished = true
+      clearTimeout(t2)
+      clearTimeout(t3)
+      try { browser.destroy() } catch {}
+      resolve([...devices.values()])
+    }, 5500)
   }))
 
   // Sends a radio stream URL to a Chromecast device
@@ -1488,7 +1519,7 @@ ipcMain.handle('radiogarden:stream', (_event, channelId) => {
 
       const globalTimer = setTimeout(() => fail('Cast timeout (15s)'), 15000)
 
-      client.connect(ip, () => {
+      client.connect({ host: ip, port: Number(port) || 8009 }, () => {
         const NS_CONNECT   = 'urn:x-cast:com.google.cast.tp.connection'
         const NS_HEARTBEAT = 'urn:x-cast:com.google.cast.tp.heartbeat'
         const NS_RECEIVER  = 'urn:x-cast:com.google.cast.receiver'
@@ -1613,7 +1644,7 @@ ipcMain.handle('radiogarden:stream', (_event, channelId) => {
 
       const globalTimer = setTimeout(() => fail('Cast timeout (15s)'), 15000)
 
-      client.connect(ip, () => {
+      client.connect({ host: ip, port: Number(port) || 8009 }, () => {
         const NS_CONNECT   = 'urn:x-cast:com.google.cast.tp.connection'
         const NS_HEARTBEAT = 'urn:x-cast:com.google.cast.tp.heartbeat'
         const NS_RECEIVER  = 'urn:x-cast:com.google.cast.receiver'

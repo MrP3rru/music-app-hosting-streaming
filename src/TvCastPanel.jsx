@@ -28,6 +28,8 @@ export default function TvCastPanel({ isOpen, onClose, currentStation, currentSt
   const [discovering, setDiscovering] = useState(false)
   const [castingId, setCastingId]     = useState(null)
   const [ytCastingId, setYtCastingId] = useState(null)
+  const [castErrors, setCastErrors]   = useState({})
+  const [discoverError, setDiscoverError] = useState('')
   const [castResults, setCastResults] = useState({}) // id → 'ok'|'err'
   const [discoverDone, setDiscoverDone] = useState(false)
 
@@ -59,9 +61,13 @@ export default function TvCastPanel({ isOpen, onClose, currentStation, currentSt
     setDiscoverDone(false)
     setDevices([])
     setCastResults({})
+    setCastErrors({})
+    setDiscoverError('')
     try {
       const found = await window.playerBridge?.tvDiscover?.() || []
       setDevices(found)
+    } catch (error) {
+      setDiscoverError(error?.message || 'Nie udało się uruchomić wykrywania urządzeń.')
     } finally {
       setDiscovering(false)
       setDiscoverDone(true)
@@ -82,9 +88,11 @@ export default function TvCastPanel({ isOpen, onClose, currentStation, currentSt
         currentSong: radioNowPlaying || '',
       })
       setCastResults(prev => ({ ...prev, [device.id]: 'ok' }))
+      setCastErrors(prev => ({ ...prev, [device.id]: '' }))
       onCastSuccess?.(device)
-    } catch {
+    } catch (error) {
       setCastResults(prev => ({ ...prev, [device.id]: 'err' }))
+      setCastErrors(prev => ({ ...prev, [device.id]: error?.message || 'Nie udało się połączyć z TV.' }))
     } finally {
       setCastingId(null)
     }
@@ -95,6 +103,7 @@ export default function TvCastPanel({ isOpen, onClose, currentStation, currentSt
     if (!currentTrack?.url) return
     setYtCastingId(device.id)
     setCastResults(prev => ({ ...prev, [device.id]: undefined }))
+    setCastErrors(prev => ({ ...prev, [device.id]: '' }))
     try {
       await window.playerBridge?.tvCastYt?.({
         ip:         device.ip,
@@ -105,9 +114,11 @@ export default function TvCastPanel({ isOpen, onClose, currentStation, currentSt
         artUrl:     currentTrack.thumbnail || currentTrack.art || '',
       })
       setCastResults(prev => ({ ...prev, [device.id]: 'ok' }))
+      setCastErrors(prev => ({ ...prev, [device.id]: '' }))
       onCastSuccess?.(device)
-    } catch {
+    } catch (error) {
       setCastResults(prev => ({ ...prev, [device.id]: 'err' }))
+      setCastErrors(prev => ({ ...prev, [device.id]: error?.message || 'Nie udało się połączyć z TV.' }))
     } finally {
       setYtCastingId(null)
     }
@@ -116,6 +127,7 @@ export default function TvCastPanel({ isOpen, onClose, currentStation, currentSt
   const stopCast = useCallback(async () => {
     await window.playerBridge?.tvStop?.().catch?.(() => {})
     setCastResults({})
+    setCastErrors({})
     onCastStop?.()
   }, [onCastStop])
 
@@ -159,6 +171,10 @@ export default function TvCastPanel({ isOpen, onClose, currentStation, currentSt
         {/* ── Section 1: QR / URL ────────────────────── */}
         <div className="tvcp-section">
           <p className="tvcp-section-label">Telefon / Przeglądarka TV</p>
+
+          <p className="tvcp-browser-note">
+            Jeśli TV nie ma Chromecasta/Google Cast, użyj tej opcji: otwórz link w przeglądarce TV albo zeskanuj QR telefonem.
+          </p>
 
           {/* Mode switcher */}
           <div className="tvcp-qr-tabs">
@@ -240,6 +256,8 @@ export default function TvCastPanel({ isOpen, onClose, currentStation, currentSt
           )}
           {devices.length === 0 && !discovering && discoverDone && (
             <div className="tvcp-not-found">
+              {discoverError && <p className="tvcp-device-error">{discoverError}</p>}
+              <p className="tvcp-muted-help">Bez Chromecasta użyj sekcji „Telefon / Przeglądarka TV” powyżej.</p>
               <p>⚠️ Nie znaleziono urządzeń. Sprawdź czy TV jest włączony i w tej samej sieci WiFi.</p>
               <button className="tvcp-retry-btn" onClick={discover}>🔄 Spróbuj ponownie</button>
             </div>
@@ -258,6 +276,7 @@ export default function TvCastPanel({ isOpen, onClose, currentStation, currentSt
                       <strong className="tvcp-device-name">{d.name}</strong>
                       {d.model && <span className="tvcp-device-model">{d.model}</span>}
                       <span className="tvcp-device-ip">{d.ip}:{d.port}</span>
+                      {state === 'err' && castErrors[d.id] && <span className="tvcp-device-error">{castErrors[d.id]}</span>}
                     </div>
                   </div>
                   <button

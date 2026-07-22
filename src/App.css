@@ -98,6 +98,44 @@ html.page-hidden *::after {
   -webkit-backdrop-filter: blur(var(--card-blur));
 }
 
+.topbar,
+.toolbar,
+.stage-card,
+.library-card,
+.bottom-player,
+.bottom-nowplaying,
+.bottom-center,
+.segmented-control.notch,
+.library-item {
+  transition:
+    background 920ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 920ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 920ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 920ms cubic-bezier(0.16, 1, 0.3, 1),
+    backdrop-filter 920ms cubic-bezier(0.16, 1, 0.3, 1),
+    -webkit-backdrop-filter 920ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.app-shell.is-playing :is(.topbar, .toolbar, .stage-card, .library-card, .bottom-player) {
+  border-color: rgba(255, 255, 255, 0.075);
+  box-shadow:
+    0 18px 52px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.055);
+  backdrop-filter: blur(calc(var(--card-blur) + 10px)) saturate(135%);
+  -webkit-backdrop-filter: blur(calc(var(--card-blur) + 10px)) saturate(135%);
+}
+
+.app-shell.is-playing :is(.topbar, .stage-card, .library-card, .bottom-player)::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent 36%);
+  opacity: 0.28;
+  transition: opacity 920ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 .topbar {
   position: relative;
   border-radius: 26px;
@@ -112,6 +150,10 @@ html.page-hidden *::after {
     linear-gradient(180deg, rgba(255, 130, 55, 0.09) 0%, transparent 44%),
     linear-gradient(135deg, rgba(255, 80, 20, 0.04) 0%, transparent 55%),
     rgba(5, 10, 20, var(--card-alpha));
+}
+
+.app-shell.is-playing .topbar {
+  background: rgba(2, 5, 10, 0.12);
 }
 
 .topbar::before {
@@ -372,9 +414,14 @@ html.page-hidden *::after {
 }
 
 .toolbar {
+  position: relative;
   border-radius: 20px;
   padding: 10px 12px;
   background: rgba(5, 10, 20, var(--card-alpha));
+}
+
+.app-shell.is-playing .toolbar {
+  background: rgba(2, 5, 10, 0.10);
 }
 
 .genre-pills {
@@ -393,6 +440,7 @@ html.page-hidden *::after {
 
 .stage-card,
 .library-card {
+  position: relative;
   border-radius: 24px;
   padding: 14px;
   min-height: 0;
@@ -408,11 +456,19 @@ html.page-hidden *::after {
     rgba(5, 10, 20, var(--card-alpha));
 }
 
+.app-shell.is-playing .stage-card {
+  background: rgba(2, 5, 10, 0.08);
+}
+
 .library-card {
   background:
     linear-gradient(310deg, rgba(35, 55, 130, 0.08) 0%, transparent 48%),
     linear-gradient(130deg, rgba(60, 20, 100, 0.05) 0%, transparent 40%),
     rgba(5, 10, 20, var(--card-alpha));
+}
+
+.app-shell.is-playing .library-card {
+  background: rgba(2, 5, 10, 0.08);
 }
 
 .stage-header,
@@ -1707,11 +1763,39 @@ html.page-hidden *::after {
   color: #f2f5f7;
   content-visibility: auto;
   contain-intrinsic-size: 0 70px;
+  transition:
+    background 980ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 980ms cubic-bezier(0.16, 1, 0.3, 1),
+    outline-color 980ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 980ms cubic-bezier(0.16, 1, 0.3, 1),
+    backdrop-filter 980ms cubic-bezier(0.16, 1, 0.3, 1),
+    -webkit-backdrop-filter 980ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 140ms ease;
+}
+
+.app-shell.is-playing .library-item {
+  border: 1px solid rgba(255, 255, 255, 0.055);
+  background: rgba(2, 5, 10, 0.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.035),
+    0 8px 22px rgba(0, 0, 0, 0.10);
+  backdrop-filter: blur(22px) saturate(130%);
+  -webkit-backdrop-filter: blur(22px) saturate(130%);
 }
 
 .library-item.active {
-  background: rgba(255, 176, 92, calc(0.45 * var(--item-bg-alpha)));
+  background:
+    linear-gradient(135deg, rgba(255, 123, 57, calc(0.22 * var(--item-bg-alpha))), rgba(255, 176, 92, calc(0.16 * var(--item-bg-alpha)))),
+    rgba(255, 176, 92, calc(0.22 * var(--item-bg-alpha)));
   outline: 1px solid rgba(255, 176, 92, calc(0.76 * var(--item-bg-alpha)));
+}
+
+.app-shell.is-playing .library-item.active {
+  border-color: rgba(255, 176, 92, 0.22);
+  background:
+    linear-gradient(135deg, rgba(255, 123, 57, 0.055), rgba(255, 176, 92, 0.04)),
+    rgba(255, 176, 92, 0.055);
+  outline-color: rgba(255, 176, 92, 0.26);
 }
 
 .library-item.previous {
@@ -1941,6 +2025,7 @@ html.page-hidden *::after {
 }
 
 .bottom-player {
+  position: relative;
   border-radius: 22px;
   padding: 10px 14px;
   background:
@@ -1953,6 +2038,10 @@ html.page-hidden *::after {
   gap: 12px;
 }
 
+.app-shell.is-playing .bottom-player {
+  background: rgba(2, 5, 10, 0.08);
+}
+
 .bottom-nowplaying {
   display: grid;
   grid-template-columns: 54px minmax(0, 1fr);
@@ -1963,6 +2052,16 @@ html.page-hidden *::after {
   border-radius: 20px;
   padding: 20px 20px;
   backdrop-filter: blur(20px);
+}
+
+.app-shell.is-playing :is(.bottom-nowplaying, .bottom-center) {
+  background: rgba(2, 5, 10, 0.06);
+  border-color: rgba(255, 255, 255, 0.055);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.035),
+    0 10px 30px rgba(0, 0, 0, 0.10);
+  backdrop-filter: blur(24px) saturate(130%);
+  -webkit-backdrop-filter: blur(24px) saturate(130%);
 }
 
 .bottom-nowplaying img {

@@ -246,6 +246,13 @@ export function soundChatMsg() {
 }
 
 // ─── Stop ─────────────────────────────────────────────────────
+export function soundCinematicUnlock() {
+  glide({ freqFrom: 196, freqTo: 784, type: 'sine', start: 0.00, duration: 0.28, vol: 0.08, attack: 0.012 })
+  note({ freq: jitter(523), type: 'sine', start: 0.16, duration: 0.34, vol: 0.08, attack: 0.02, release: 0.24 })
+  note({ freq: jitter(659), type: 'sine', start: 0.24, duration: 0.34, vol: 0.07, attack: 0.02, release: 0.24 })
+  note({ freq: jitter(988), type: 'triangle', start: 0.36, duration: 0.42, vol: 0.06, attack: 0.018, release: 0.32 })
+}
+
 export function soundStop() {
   pick([
     () => glide({ freqFrom: 440, freqTo: 220, start: 0.00, duration: 0.20, vol: 0.09 }),
