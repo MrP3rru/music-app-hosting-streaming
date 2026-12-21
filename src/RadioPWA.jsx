@@ -468,6 +468,7 @@ const Ic = {
   snow:     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M20 16l-4-4 4-4M4 8l4 4-4 4M16 4l-4 4-4-4M8 20l4-4 4 4"/></svg>,
   timer:    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9 2h6"/><path d="M12 2v3"/></svg>,
   arrowUp:  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>,
+  shuffle:  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>,
 }
 
 const SLEEP_OPTIONS = [0, 15, 30, 45, 60]
@@ -483,6 +484,7 @@ const StationRow = memo(function StationRow({
   isBuffering,
   isFav,
   isTvFocus,
+  isRandomFlash,
   onSelect,
   onToggleFav,
   setRowRef,
@@ -493,7 +495,7 @@ const StationRow = memo(function StationRow({
       role="listitem"
       ref={el => { setRowRef(absIdx, el) }}
       tabIndex={-1}
-      className={`pwa-station-row${isActive ? ' active' : ''}${isTvFocus ? ' tv-focus' : ''}`}
+      className={`pwa-station-row${isActive ? ' active' : ''}${isTvFocus ? ' tv-focus' : ''}${isRandomFlash ? ' random-pick' : ''}`}
       style={{ '--row-bg': getStationBgColor(station.id) }}
     >
       <button
@@ -579,6 +581,9 @@ export default function RadioPWA() {
   const [sleepMinutesLeft, setSleepMinutesLeft] = useState(0)
   const [showSleepMenu, setShowSleepMenu]     = useState(false)
   const [showScrollTop, setShowScrollTop]     = useState(false)
+  const [randomFlashId, setRandomFlashId]     = useState(null)
+  const [listJumping, setListJumping]         = useState(false)
+  const [isRandomCooling, setIsRandomCooling] = useState(false)
   const [searchApiResults, setSearchApiResults] = useState([])
   const [initialLoading, setInitialLoading]   = useState(false)
   const [volume, setVolume]                   = useState(() => {
@@ -633,6 +638,10 @@ export default function RadioPWA() {
   const stationFailMapRef  = useRef(new Map())
   const stallTimerRef      = useRef(null)
   const reconnectTimerRef  = useRef(null)
+  const randomFlashTimerRef = useRef(null)
+  const listJumpTimerRef   = useRef(null)
+  const randomCoolTimerRef = useRef(null)
+  const lastRandomTsRef    = useRef(0)
   const lastAudioTimeRef   = useRef(0)
   const lastProgressTsRef  = useRef(0)
   const currentSrcRef      = useRef('')
@@ -736,6 +745,9 @@ export default function RadioPWA() {
       wantPlayRef.current = false
       clearTimeout(stallTimerRef.current)
       clearTimeout(reconnectTimerRef.current)
+      clearTimeout(randomFlashTimerRef.current)
+      clearTimeout(listJumpTimerRef.current)
+      clearTimeout(randomCoolTimerRef.current)
       if (audio) { audio.pause(); audio.src = ''; audio.load() }
     }
   }, [])
@@ -1365,6 +1377,37 @@ export default function RadioPWA() {
     playStation(filteredStations[(idx - 1 + filteredStations.length) % filteredStations.length])
   }, [filteredStations, playStation])
 
+  const playRandom = useCallback(() => {
+    const now = Date.now()
+    if (now - lastRandomTsRef.current < 1500) return
+    lastRandomTsRef.current = now
+    if (!filteredStations.length) return
+    const curId = currentStationRef.current?.id
+    const pool = filteredStations.length > 1 ? filteredStations.filter(s => s.id !== curId) : filteredStations
+    const pick = pool[Math.floor(Math.random() * pool.length)]
+    if (!pick) return
+    const pickIdx = filteredStations.findIndex(s => s.id === pick.id)
+    setTvFocusIdx(-1)
+    playStation(pick)
+    clearTimeout(randomFlashTimerRef.current)
+    clearTimeout(listJumpTimerRef.current)
+    clearTimeout(randomCoolTimerRef.current)
+    setIsRandomCooling(true)
+    setListJumping(true)
+    setRandomFlashId(pick.id)
+    requestAnimationFrame(() => {
+      const rowEl = tvRowRefs.current[pickIdx]
+      if (rowEl) {
+        rowEl.scrollIntoView({ block: 'center', behavior: 'auto' })
+      } else if (listRef.current && pickIdx >= 0) {
+        listRef.current.scrollTop = Math.max(0, pickIdx * 68 - listRef.current.clientHeight / 2 + 34)
+      }
+      listJumpTimerRef.current = setTimeout(() => setListJumping(false), 180)
+    })
+    randomFlashTimerRef.current = setTimeout(() => setRandomFlashId(null), 950)
+    randomCoolTimerRef.current = setTimeout(() => setIsRandomCooling(false), 1500)
+  }, [filteredStations, playStation])
+
   // ─── Media Session API ───────────────────────────────────────────────────────
 
   const buildArtwork = useCallback((station) => {
@@ -1695,36 +1738,49 @@ export default function RadioPWA() {
             </button>
           </nav>
 
-          {/* Volume control */}
-          <div className="pwa-volume-control" role="group" aria-label="Głośność">
+          {/* Volume control + Random station button */}
+          <div className="pwa-player-bottom">
+            <div className="pwa-volume-control" role="group" aria-label="Głośność">
+              <button
+                type="button"
+                className="pwa-volume-btn"
+                onClick={toggleMute}
+                aria-label={effectiveVolume === 0 ? 'Wyłącz wyciszenie' : 'Wycisz'}
+                title={effectiveVolume === 0 ? 'Włącz dźwięk' : 'Wycisz'}
+              >
+                {effectiveVolume === 0 ? Ic.volMute : effectiveVolume < 0.5 ? Ic.volLow : Ic.volHigh}
+              </button>
+              <div className="pwa-volume-slider-wrap" style={{ '--pct': `${volumePct}%` }}>
+                <div className="pwa-volume-slider-fill" aria-hidden="true" />
+                <div className="pwa-volume-slider-thumb" aria-hidden="true" />
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={effectiveVolume}
+                  onChange={handleVolumeChange}
+                  className="pwa-volume-slider-input"
+                  aria-label="Poziom głośności"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={volumePct}
+                  aria-valuetext={`${volumePct}%`}
+                />
+              </div>
+              <span className="pwa-volume-label" aria-hidden="true">{volumePct}%</span>
+            </div>
             <button
               type="button"
-              className="pwa-volume-btn"
-              onClick={toggleMute}
-              aria-label={effectiveVolume === 0 ? 'Wyłącz wyciszenie' : 'Wycisz'}
-              title={effectiveVolume === 0 ? 'Włącz dźwięk' : 'Wycisz'}
+              className={`pwa-shuffle-btn${isRandomCooling ? ' cooling' : ''}`}
+              onClick={playRandom}
+              aria-label="Losowa stacja"
+              title="Losowa stacja"
+              disabled={isRandomCooling || !filteredStations.length}
             >
-              {effectiveVolume === 0 ? Ic.volMute : effectiveVolume < 0.5 ? Ic.volLow : Ic.volHigh}
+              {Ic.shuffle}
+              <span className="pwa-shuffle-label">Losuj</span>
             </button>
-            <div className="pwa-volume-slider-wrap" style={{ '--pct': `${volumePct}%` }}>
-              <div className="pwa-volume-slider-fill" aria-hidden="true" />
-              <div className="pwa-volume-slider-thumb" aria-hidden="true" />
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.01"
-                value={effectiveVolume}
-                onChange={handleVolumeChange}
-                className="pwa-volume-slider-input"
-                aria-label="Poziom głośności"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={volumePct}
-                aria-valuetext={`${volumePct}%`}
-              />
-            </div>
-            <span className="pwa-volume-label" aria-hidden="true">{volumePct}%</span>
           </div>
         </section>
 
@@ -1836,7 +1892,7 @@ export default function RadioPWA() {
         </div>
 
         {/* Station list */}
-        <div className="pwa-station-list" role="list" ref={listRef}>
+        <div className={`pwa-station-list${listJumping ? ' jumping' : ''}`} role="list" ref={listRef}>
           {activeTab === 'all' && !searchQuery.trim() && recentStations.length > 0 && (
             <div className="pwa-recent-section" aria-label="Ostatnio słuchane">
               <p className="pwa-recent-title">Ostatnio słuchane</p>
@@ -1877,6 +1933,7 @@ export default function RadioPWA() {
                 isBuffering={isActive && isBuffering}
                 isFav={favorites.has(s.id)}
                 isTvFocus={tvFocusIdx === absIdx}
+                isRandomFlash={randomFlashId === s.id}
                 onSelect={handleSelectRow}
                 onToggleFav={toggleFavorite}
                 setRowRef={setRowRef}
