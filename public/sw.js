@@ -1,10 +1,10 @@
 // ─── Music Radio PWA — Service Worker ────────────────────────────────────────
 // Strategia:
-//  • HTML        → network-first  (żeby deploy od razu obowiązywał)
-//  • JS/CSS/img  → cache-first    (po 1. wizycie Netlify nie jest w ogóle odpytywane)
+//  • HTML        → stale-while-revalidate (instant z urządzenia, aktualizacja w tle)
+//  • JS/CSS/img  → cache-first    (po 1. wizycie ładowane wyłącznie z urządzenia)
 //  • wszystko cross-origin        → przeźroczysty bypass (streamy, Firebase, API)
 
-const CACHE = 'music-radio-v2'
+const CACHE = 'music-radio-v11'
 
 // Rozszerzenia do cache'owania (tylko same-origin)
 const CACHEABLE = /\.(js|css|png|svg|ico|webp|jpg|jpeg|woff2?|ttf|webmanifest)$/i
@@ -14,7 +14,10 @@ self.addEventListener('install', (event) => {
   self.skipWaiting()
   event.waitUntil(
     caches.open(CACHE).then((cache) =>
-      cache.addAll(['/radio.html', '/manifest.webmanifest', '/favicon.svg'])
+      Promise.allSettled(
+        ['/radio.html', '/manifest.webmanifest', '/favicon.svg', '/branding/appicon-header.png']
+          .map((u) => cache.add(u))
+      )
     )
   )
 })
@@ -43,17 +46,20 @@ self.addEventListener('fetch', (event) => {
   const isHTML = request.destination === 'document' || url.pathname.endsWith('.html')
 
   if (isHTML) {
-    // Network-first dla HTML — deploy od razu widoczny, fallback na cache gdy offline
+    // Stale-while-revalidate dla HTML — natychmiastowe otwarcie z urządzenia, cicha aktualizacja w tle
     event.respondWith(
-      fetch(request)
-        .then((res) => {
-          if (res.ok) {
-            const responseForCache = res.clone()
-            caches.open(CACHE).then((c) => c.put(request, responseForCache))
-          }
-          return res
-        })
-        .catch(() => caches.match(request))
+      caches.match(request).then((cached) => {
+        const networkFetch = fetch(request)
+          .then((res) => {
+            if (res.ok) {
+              const responseForCache = res.clone()
+              caches.open(CACHE).then((c) => c.put(request, responseForCache))
+            }
+            return res
+          })
+          .catch(() => cached)
+        return cached || networkFetch
+      })
     )
   } else {
     // Cache-first dla JS / CSS / obrazków — raz pobrane = zero requestów do Netlify

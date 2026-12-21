@@ -39,18 +39,33 @@ html, body, #root {
 
 /* ─── Shell layout ───────────────────────────────────────────────────────────── */
 .pwa-shell {
-  position: relative;
+  position: fixed;
+  inset: 0;
   width: 100%;
   max-width: 100vw;
-  min-height: 100vh;
-  min-height: 100svh;
-  height: 100dvh;
+  height: 100%;
   overflow: hidden;
-  overflow-x: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
   background:
     radial-gradient(ellipse 120% 60% at 10% 100%, rgba(255, 107, 43, 0.22) 0%, rgba(255, 107, 43, 0) 55%),
     radial-gradient(ellipse 80% 50% at 90% 0%, rgba(80, 40, 180, 0.18) 0%, rgba(80, 40, 180, 0) 55%),
     radial-gradient(ellipse 100% 70% at 50% 50%, rgba(10, 20, 50, 0.90) 0%, rgba(4, 8, 18, 1) 100%);
+}
+
+.pwa-shell img {
+  -webkit-user-drag: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pwa-shell input,
+.pwa-shell textarea,
+.pwa-station-name,
+.pwa-now-song {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .pwa-layout {
@@ -58,8 +73,8 @@ html, body, #root {
   z-index: 10;
   width: 100%;
   height: 100%;
-  display: grid;
-  grid-template-rows: auto auto auto auto auto 1fr;
+  display: flex;
+  flex-direction: column;
   padding: 0;
   overflow: hidden;
 }
@@ -87,6 +102,7 @@ html, body, #root {
   -webkit-backdrop-filter: blur(20px);
   border-bottom: 1px solid var(--border);
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .pwa-brand {
@@ -96,13 +112,12 @@ html, body, #root {
 }
 
 .pwa-brand-logo {
-  width: clamp(28px, 4vw, 40px);
-  height: clamp(28px, 4vw, 40px);
+  width: clamp(32px, 4vw, 42px);
+  height: clamp(32px, 4vw, 42px);
   border-radius: 10px;
   flex-shrink: 0;
-  object-fit: cover;
-  image-rendering: -webkit-optimize-contrast;
-  image-rendering: crisp-edges;
+  object-fit: contain;
+  image-rendering: auto;
 }
 
 .pwa-brand-titles {
@@ -135,6 +150,77 @@ html, body, #root {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+/* ─── Header snow toggle ─────────────────────────────────────────────────────── */
+.pwa-snow-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(242, 245, 248, 0.42);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 140ms, background 140ms, border-color 140ms, box-shadow 140ms, transform 100ms;
+}
+
+.pwa-snow-toggle svg {
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+
+.pwa-snow-toggle:hover,
+.pwa-snow-toggle:focus-visible {
+  color: rgba(242, 245, 248, 0.85);
+  background: rgba(255, 255, 255, 0.10);
+  outline: none;
+}
+
+.pwa-snow-toggle.active {
+  color: #bae6fd;
+  background: rgba(125, 211, 252, 0.14);
+  border-color: rgba(125, 211, 252, 0.42);
+  box-shadow: 0 0 10px rgba(125, 211, 252, 0.22);
+}
+
+.pwa-snow-toggle:active {
+  transform: scale(0.9);
+}
+
+/* ─── Seasonal background snow ───────────────────────────────────────────────── */
+.pwa-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.pwa-snowflake {
+  position: absolute;
+  top: -12px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, rgba(210, 236, 255, 0.55) 60%, rgba(255, 255, 255, 0) 100%);
+  will-change: transform;
+  animation: pwa-snowfall linear infinite;
+}
+
+@keyframes pwa-snowfall {
+  0% {
+    transform: translate3d(0, -10px, 0);
+  }
+  50% {
+    transform: translate3d(var(--drift, 20px), 52vh, 0);
+  }
+  100% {
+    transform: translate3d(calc(var(--drift, 20px) * 0.4), 106vh, 0);
+  }
 }
 
 /* ─── Online counter ─────────────────────────────────────────────────────────── */
@@ -176,9 +262,10 @@ html, body, #root {
 /* ─── Now Playing ─────────────────────────────────────────────────────────────── */
 .pwa-now-playing {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: clamp(10px, 2vw, 20px);
-  padding: clamp(10px, 1.8vh, 18px) clamp(12px, 2.5vw, 28px);
+  gap: clamp(8px, 1.5vh, 12px) clamp(10px, 2vw, 20px);
+  padding: clamp(10px, 1.6vh, 16px) clamp(12px, 2.5vw, 28px);
   background: linear-gradient(135deg, rgba(255,107,43,0.08) 0%, rgba(8,18,34,0.0) 60%),
               rgba(6, 14, 26, 0.55);
   backdrop-filter: blur(var(--blur));
@@ -188,6 +275,7 @@ html, body, #root {
   /* critical: never let children expand this row wider than viewport */
   overflow: hidden;
   min-width: 0;
+  flex-shrink: 0;
 }
 
 .pwa-art-wrap {
@@ -216,17 +304,20 @@ html, body, #root {
 
 .pwa-buffering-ring {
   position: absolute;
-  inset: -3px;
+  inset: -7px;
   border-radius: 50%;
-  border: 2px solid transparent;
+  border: 4px solid rgba(255, 107, 43, 0.16);
   border-top-color: var(--accent);
   border-right-color: var(--accent-light);
   animation: spin 0.9s linear infinite;
+  filter: drop-shadow(0 0 6px rgba(255, 107, 43, 0.45));
+  pointer-events: none;
 }
 .pwa-buffering-ring.playing {
   border-color: #3ddc84;
   animation: none;
-  box-shadow: 0 0 5px 1px rgba(61, 220, 132, 0.35);
+  filter: none;
+  box-shadow: 0 0 12px 2px rgba(61, 220, 132, 0.45);
 }
 
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -357,6 +448,124 @@ html, body, #root {
   box-shadow: 0 0 28px rgba(255,107,43,0.6), 0 0 0 3px rgba(255,172,80,0.25);
 }
 
+/* ─── Volume control ──────────────────────────────────────────────────────────── */
+.pwa-volume-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  flex: 1 0 100%;
+  padding: 6px 12px 6px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  min-width: 0;
+}
+
+.pwa-volume-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: rgba(242, 245, 248, 0.72);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 120ms, background 120ms;
+}
+
+.pwa-volume-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.pwa-volume-btn:hover,
+.pwa-volume-btn:focus-visible {
+  color: var(--accent-light);
+  background: rgba(255, 255, 255, 0.08);
+  outline: none;
+}
+
+.pwa-volume-slider-wrap {
+  position: relative;
+  flex: 1;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  min-width: 60px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.pwa-volume-slider-wrap::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.pwa-volume-slider-fill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 5px;
+  width: var(--pct, 100%);
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-light));
+  pointer-events: none;
+}
+
+.pwa-volume-slider-thumb {
+  position: absolute;
+  top: 50%;
+  left: var(--pct, 100%);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+  transform: translate(-50%, -50%);
+  transition: transform 120ms ease, background 120ms ease;
+  pointer-events: none;
+}
+
+.pwa-volume-slider-wrap:hover .pwa-volume-slider-thumb,
+.pwa-volume-slider-wrap:focus-within .pwa-volume-slider-thumb {
+  transform: translate(-50%, -50%) scale(1.2);
+  background: var(--accent-light);
+}
+
+.pwa-volume-slider-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+  touch-action: none;
+}
+
+.pwa-volume-label {
+  width: 4ch;
+  text-align: right;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: rgba(242, 245, 248, 0.55);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
 /* ─── Genre tabs ─────────────────────────────────────────────────────────────── */
 .pwa-genre-tabs {
   display: flex;
@@ -466,7 +675,7 @@ html, body, #root {
   align-items: center;
   gap: 8px;
   padding: 6px clamp(10px, 2.2vw, 16px);
-  margin: 0 clamp(12px, 2.5vw, 24px) 6px;
+  margin: 6px clamp(12px, 2.5vw, 24px) 6px;
   border: 1px solid rgba(255, 255, 255, 0.10);
   border-radius: 18px;
   background:
@@ -828,13 +1037,16 @@ html, body, #root {
 
 /* ─── Station list — row style (like desktop app) ───────────────────────────── */
 .pwa-station-list {
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: clamp(6px, 1vh, 10px) clamp(12px, 2.5vw, 24px);
+  gap: 4px;
+  padding: clamp(6px, 1vh, 10px) clamp(12px, 2.5vw, 24px) max(12px, env(safe-area-inset-bottom));
   overflow-y: auto;
   overflow-x: hidden;
-  min-height: 0; /* required: lets grid 1fr row shrink below content height */
+  -webkit-overflow-scrolling: touch;
+  overflow-anchor: none;
+  min-height: 0; /* required: lets flex child shrink below content height */
   scrollbar-width: thin;
   scrollbar-color: rgba(255,255,255,0.12) transparent;
 }
@@ -848,7 +1060,7 @@ html, body, #root {
   position: relative;
   display: flex;
   align-items: center;
-  height: 64px;          /* fixed height required for virtual scroll */
+  height: 64px;
   flex-shrink: 0;
   border-radius: 10px;
   border: 1px solid transparent;
@@ -856,7 +1068,6 @@ html, body, #root {
   transition: background 120ms, border-color 120ms, filter 120ms;
   width: 100%;
   overflow: hidden;
-  margin-bottom: 4px;
 }
 
 .pwa-station-row:hover {
@@ -867,10 +1078,6 @@ html, body, #root {
 .pwa-station-row.active {
   background: linear-gradient(90deg, rgba(255,107,43,0.14) 0%, rgba(255,172,80,0.06) 100%);
   border-color: rgba(255,107,43,0.35);
-}
-
-.pwa-station-row:focus-within {
-  border-color: rgba(255,107,43,0.30);
 }
 
 /* Inner play button — covers the main tap area */
@@ -1004,22 +1211,62 @@ html, body, #root {
   cursor: not-allowed;
 }
 
+/* ─── Medium / tablet centered layout ────────────────────────────────────────── */
+@media (min-width: 720px) and (max-width: 1099px) {
+  .pwa-shell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+
+  .pwa-layout {
+    width: min(760px, 100%);
+    height: min(940px, 100%);
+    border-radius: 22px;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    background: rgba(6, 14, 26, 0.62);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+}
+
 /* ─── TV / large screen layout ───────────────────────────────────────────────── */
 @media (min-width: 1100px) and (min-height: 600px) {
+  .pwa-shell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(12px, 2.2vh, 28px) clamp(16px, 2.5vw, 32px);
+  }
+
   .pwa-layout {
-    grid-template-rows: auto 1fr auto auto auto;
-    grid-template-columns: minmax(0, 1fr) 340px;
+    width: min(1180px, 100%);
+    height: min(860px, 100%);
+    border-radius: 24px;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    background: rgba(6, 14, 26, 0.62);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.50), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    display: grid;
+    grid-template-rows: auto auto 1fr auto auto;
+    grid-template-columns: minmax(0, 1fr) 350px;
     grid-template-areas:
       "header  header"
+      "arrows  now"
       "list    now"
       "search  now"
       "tabs    now";
   }
 
-  .pwa-header      { grid-area: header; }
+  .pwa-header        { grid-area: header; padding: 14px 22px; }
+  .pwa-scroll-arrows { grid-area: arrows; padding: 6px 16px; }
   .pwa-now-playing {
     grid-area: now;
     flex-direction: column;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: center;
     gap: 22px;
@@ -1035,34 +1282,54 @@ html, body, #root {
     margin-top: 8px;
   }
 
+  .pwa-now-playing .pwa-volume-control {
+    flex: 0 0 auto;
+    max-width: 260px;
+    margin-top: 4px;
+  }
+
   .pwa-art-wrap {
-    flex: 0 0 120px;
-    width: 120px;
-    height: 120px;
+    flex: 0 0 140px;
+    width: 140px;
+    height: 140px;
   }
 
   .pwa-station-logo {
-    width: 120px;
-    height: 120px;
+    width: 140px;
+    height: 140px;
+  }
+
+  .pwa-buffering-ring {
+    inset: -9px;
+    border-width: 5px;
   }
 
   .pwa-station-name {
-    font-size: clamp(1.1rem, 1.6vw, 1.45rem);
+    font-size: clamp(1.15rem, 1.5vw, 1.45rem);
     white-space: normal;
     word-break: break-word;
     overflow: visible;
     text-overflow: unset;
   }
 
-  .pwa-tabs        { grid-area: tabs; }
-  .pwa-search-bar  {
+  .pwa-station-info {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  .pwa-tabs {
+    grid-area: tabs;
+    padding: 10px 16px 14px;
+    border-bottom: none;
+  }
+  .pwa-search-bar {
     grid-area: search;
-    margin: 0 12px 6px;
+    margin: 8px 16px 6px;
     padding: 6px 12px;
   }
   .pwa-station-list {
     grid-area: list;
-    padding-right: 12px;
+    padding: 8px 12px 8px 16px;
     min-height: 0;
   }
 }
@@ -1212,7 +1479,7 @@ html, body, #root {
   }
   .pwa-station-name { font-size: 0.96rem; }
   .pwa-genre-tabs { padding: 7px 10px; flex-wrap: nowrap; }
-  .pwa-station-list { padding: 4px 10px; gap: 0; }
+  .pwa-station-list { padding: 4px 10px max(12px, env(safe-area-inset-bottom)); gap: 4px; }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
@@ -1235,15 +1502,18 @@ html, body, #root {
    PERFORMANCE — less battery, less data, smooth on TV/old phones
    ═══════════════════════════════════════════════════════════════════════════════ */
 
-/* 1. Isolate layout recalc per row */
+/* 1. Isolate layout recalc & skip offscreen layout/paint cleanly */
 .pwa-station-row {
   contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
 }
 
 /* 2. Smooth passive scroll — browser doesn't block on JS */
 .pwa-station-list {
   touch-action: pan-y;
   overscroll-behavior: contain;
+  overscroll-behavior-y: contain;
 }
 
 /* 3. GPU compositing only where needed */
@@ -1278,43 +1548,9 @@ html, body, #root {
   .pwa-buffering-ring {
     will-change: auto;
   }
-}
-
-/* ─── Download button (desktop only) ────────────────────────────────────────── */
-.pwa-download-btn {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 14px;
-  border-radius: var(--radius-pill);
-  border: 1px solid rgba(255, 107, 43, 0.45);
-  background: linear-gradient(135deg, rgba(255,107,43,0.15) 0%, rgba(255,172,80,0.10) 100%);
-  color: var(--accent-light);
-  font-size: clamp(0.72rem, 1vw, 0.82rem);
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: background 140ms, border-color 140ms, color 140ms, transform 100ms, box-shadow 140ms;
-  flex-shrink: 0;
-  letter-spacing: 0.01em;
-}
-
-.pwa-download-btn svg {
-  width: 15px;
-  height: 15px;
-  flex-shrink: 0;
-}
-
-.pwa-download-btn:hover {
-  background: linear-gradient(135deg, rgba(255,107,43,0.28) 0%, rgba(255,172,80,0.20) 100%);
-  border-color: rgba(255, 107, 43, 0.75);
-  color: #fff;
-  box-shadow: 0 0 16px rgba(255,107,43,0.25);
-  transform: translateY(-1px);
-}
-
-.pwa-download-btn:active {
-  transform: translateY(0);
+  .pwa-snow {
+    display: none !important;
+  }
 }
 
 /* ─── Scroll arrows bar (above list, horizontal) ────────────────────────────── */
@@ -1364,4 +1600,55 @@ html, body, #root {
 .pwa-scroll-arrow:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* ─── Maintenance overlay ────────────────────────────────────────────────────── */
+.pwa-maintenance {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(ellipse 100% 60% at 15% 95%, rgba(255, 107, 43, 0.20) 0%, transparent 55%),
+    radial-gradient(ellipse 80% 50% at 85% 5%, rgba(80, 40, 180, 0.18) 0%, transparent 55%),
+    #040812;
+}
+
+.pwa-maintenance-card {
+  width: min(440px, 100%);
+  padding: 36px 28px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(10, 20, 38, 0.85);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.pwa-maintenance-logo {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  image-rendering: auto;
+}
+
+.pwa-maintenance-title {
+  font-size: clamp(1.35rem, 3.5vw, 1.75rem);
+  font-weight: 800;
+  background: linear-gradient(90deg, var(--accent), var(--accent-light));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.pwa-maintenance-text {
+  font-size: 0.95rem;
+  line-height: 1.55;
+  color: rgba(242, 245, 248, 0.72);
 }

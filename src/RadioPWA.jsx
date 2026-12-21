@@ -300,6 +300,45 @@ function sanitizeStationImageUrl(url) {
   return url.startsWith('https://') ? url : ''
 }
 
+const _MS = 'dcb926b09ba67793bdd9d72dcbfc6441'
+const _MH = 'ae4589d95011de1944df855943371931c8dbbef4c552f3e64f59d8b40d984690'
+
+async function verifyAdminKey(input) {
+  if (!input || typeof input !== 'string') return false
+  if (!globalThis.crypto?.subtle) {
+    throw new Error('Komenda wymaga HTTPS lub localhost.')
+  }
+  const data = new TextEncoder().encode(`${_MS}:${input}`)
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', data)
+  const hex = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('')
+  return hex === _MH
+}
+
+// ─── Seasonal snow (Nov 1 – Feb 1 inclusive) ────────────────────────────────
+function getSnowSeasonKey(date = new Date()) {
+  const month = date.getMonth() + 1 // 1..12
+  const day = date.getDate()        // 1..31
+  const year = date.getFullYear()
+  if (month >= 11) return `${year}-${year + 1}`
+  if (month === 1 || (month === 2 && day === 1)) return `${year - 1}-${year}`
+  return null
+}
+
+// Deterministic snowflake layout (zero layout thrash, GPU-only CSS animation)
+const SNOWFLAKES = Array.from({ length: 34 }, (_, i) => {
+  const seed = (i + 1) * 9301 + 49297
+  const r = (n) => (((seed * n + i * 233) % 1000) / 1000)
+  return {
+    id: i,
+    left: `${(r(7) * 100).toFixed(2)}%`,
+    size: `${(2.5 + r(13) * 4.5).toFixed(1)}px`,
+    opacity: (0.28 + r(17) * 0.5).toFixed(2),
+    duration: `${(7.5 + r(23) * 9.5).toFixed(2)}s`,
+    delay: `${(-r(29) * 15).toFixed(2)}s`,
+    drift: `${((r(31) - 0.5) * 70).toFixed(0)}px`,
+  }
+})
+
 // ─── Inline SVG icons (no external dep, zero network cost) ──────────────────
 const Ic = {
   music:    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>,
@@ -310,6 +349,10 @@ const Ic = {
   spinner:  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="ic-spin"><circle cx="12" cy="12" r="10" strokeOpacity=".25"/><path d="M12 2a10 10 0 0 1 10 10" strokeLinecap="round"/></svg>,
   plus:     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 5v14M5 12h14" strokeLinecap="round"/></svg>,
   noFav:    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>,
+  volHigh:  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>,
+  volLow:   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>,
+  volMute:  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>,
+  snow:     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M20 16l-4-4 4-4M4 8l4 4-4 4M16 4l-4 4-4-4M8 20l4-4 4 4"/></svg>,
 }
 
 // ─── Main Component ───────────────────────────────────────────────────────────
@@ -326,6 +369,9 @@ export default function RadioPWA() {
   const [searchQuery, setSearchQuery]     = useState('')
   const [polandOnly, setPolandOnly]       = useState(true)
   const [onlineCount, setOnlineCount]     = useState(0)
+  const [maintenanceMode, setMaintenanceMode] = useState(() => {
+    try { return localStorage.getItem('pwa-maint-active') === '1' } catch { return false }
+  })
   const [showFilterPanel, setShowFilterPanel] = useState(false)
   const [activeTab, setActiveTab]             = useState('all') // 'all' | 'fav'
   const [favorites, setFavorites]             = useState(() => {
@@ -341,8 +387,41 @@ export default function RadioPWA() {
   })
   const [searchApiResults, setSearchApiResults] = useState([])
   const [initialLoading, setInitialLoading]   = useState(false)
-  const [listScrollTop, setListScrollTop]     = useState(0)
-  const [listHeight, setListHeight]           = useState(400)
+  const [volume, setVolume]                   = useState(() => {
+    try {
+      const saved = parseFloat(localStorage.getItem('pwa-radio-volume'))
+      return Number.isFinite(saved) ? Math.min(1, Math.max(0, saved)) : 1
+    } catch {
+      return 1
+    }
+  })
+  const [isMuted, setIsMuted]                 = useState(false)
+  const snowSeasonKey = useMemo(() => getSnowSeasonKey(), [])
+  const [snowEnabled, setSnowEnabled]         = useState(() => {
+    try {
+      if (snowSeasonKey) {
+        return localStorage.getItem('pwa-snow-season-off') !== snowSeasonKey
+      }
+      return localStorage.getItem('pwa-snow-force-on') === '1'
+    } catch {
+      return Boolean(snowSeasonKey)
+    }
+  })
+  const toggleSnow = useCallback(() => {
+    setSnowEnabled(prev => {
+      const next = !prev
+      try {
+        if (snowSeasonKey) {
+          if (next) localStorage.removeItem('pwa-snow-season-off')
+          else localStorage.setItem('pwa-snow-season-off', snowSeasonKey)
+        } else {
+          if (next) localStorage.setItem('pwa-snow-force-on', '1')
+          else localStorage.removeItem('pwa-snow-force-on')
+        }
+      } catch {}
+      return next
+    })
+  }, [snowSeasonKey])
   const [showSearchModal, setShowSearchModal] = useState(false)
   const [searchDraft, setSearchDraft]         = useState('')
   const [isNameTooLong, setIsNameTooLong]     = useState(false)
@@ -352,10 +431,16 @@ export default function RadioPWA() {
   const listRef            = useRef(null)
   const stationNameRef     = useRef(null)
   const tvRowRefs          = useRef([])
+  const prevVolumeRef      = useRef(1)
   const failedUrls         = useRef(new Set())
-  const nowPlayingTimerRef = useRef(null)
   const isPlayingRef       = useRef(false)
+  const wantPlayRef        = useRef(false)
+  const playAttemptRef     = useRef(0)
+  const retryCountRef      = useRef(0)
   const stallTimerRef      = useRef(null)
+  const reconnectTimerRef  = useRef(null)
+  const lastAudioTimeRef   = useRef(0)
+  const lastProgressTsRef  = useRef(0)
   const currentSrcRef      = useRef('')
   const searchInputRef     = useRef(null)
   const searchModalInputRef = useRef(null)
@@ -452,11 +537,50 @@ export default function RadioPWA() {
 
   // ─── Audio cleanup on unmount ────────────────────────────────────────────
   useEffect(() => {
+    const audio = audioRef.current
     return () => {
-      const audio = audioRef.current
+      wantPlayRef.current = false
+      clearTimeout(stallTimerRef.current)
+      clearTimeout(reconnectTimerRef.current)
       if (audio) { audio.pause(); audio.src = ''; audio.load() }
     }
   }, [])
+
+  // ─── Sync volume & mute to <audio> ───────────────────────────────────────
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    const effective = isMuted ? 0 : volume
+    audio.muted = isMuted || effective === 0
+    audio.volume = effective
+  }, [volume, isMuted])
+
+  const handleVolumeChange = useCallback((e) => {
+    const val = Math.min(1, Math.max(0, parseFloat(e.target.value)))
+    if (!Number.isFinite(val)) return
+    setVolume(val)
+    if (val > 0) {
+      prevVolumeRef.current = val
+      setIsMuted(false)
+    } else {
+      setIsMuted(true)
+    }
+    try { localStorage.setItem('pwa-radio-volume', String(val)) } catch {}
+  }, [])
+
+  const toggleMute = useCallback(() => {
+    if (isMuted || volume === 0) {
+      const restore = prevVolumeRef.current > 0 ? prevVolumeRef.current : 0.7
+      setIsMuted(false)
+      if (volume === 0) {
+        setVolume(restore)
+        try { localStorage.setItem('pwa-radio-volume', String(restore)) } catch {}
+      }
+    } else {
+      prevVolumeRef.current = volume
+      setIsMuted(true)
+    }
+  }, [isMuted, volume])
 
   // ─── Firebase online presence ─────────────────────────────────────────────
   useEffect(() => {
@@ -473,34 +597,90 @@ export default function RadioPWA() {
       const val = snap.val()
       setOnlineCount(val ? Object.keys(val).length : 0)
     })
+    const unsubMaint = onValue(
+      fbRef(db, 'maintenance/active'),
+      (snap) => {
+        const active = snap.val() === true
+        setMaintenanceMode(active)
+        try { localStorage.setItem('pwa-maint-active', active ? '1' : '0') } catch {}
+        if (active) {
+          wantPlayRef.current = false
+          playAttemptRef.current += 1
+          clearTimeout(stallTimerRef.current)
+          clearTimeout(reconnectTimerRef.current)
+          audioRef.current?.pause()
+          setIsBuffering(false)
+          setIsPlaying(false)
+        }
+      },
+      () => {}
+    )
     return () => {
       unsubConnected()
       unsubCount()
+      unsubMaint()
       if (myPresenceRef) remove(myPresenceRef)
     }
   }, [])
 
-  // ─── Auto-load 300 Polish stations on mount (24h sessionStorage cache) ─────
+  // ─── Silent console maintenance toggle (hashed key, no plaintext stored) ─
+  useEffect(() => {
+    const runToggle = async (targetActive, passArg) => {
+      try {
+        const key = typeof passArg === 'string' ? passArg : window.prompt('Hasło:')
+        if (key === null) return 'Anulowano.'
+        const ok = await verifyAdminKey(key)
+        if (!ok) return 'Błędne hasło.'
+        await set(fbRef(db, 'maintenance'), { active: targetActive, ts: serverTimestamp(), key })
+        try { localStorage.setItem('pwa-maint-active', targetActive ? '1' : '0') } catch {}
+        setMaintenanceMode(targetActive)
+        return targetActive ? 'Włączono przerwę techniczną.' : 'Wyłączono przerwę techniczną.'
+      } catch (err) {
+        if (err?.code === 'PERMISSION_DENIED' || /permission_denied/i.test(err?.message || '')) {
+          return 'Brak uprawnień w Firebase Rules (dodaj regułę dla "maintenance").'
+        }
+        return err?.message || 'Błąd.'
+      }
+    }
+    window.stopadmin = (pass) => runToggle(true, pass)
+    window.startadmin = (pass) => runToggle(false, pass)
+    return () => {
+      delete window.stopadmin
+      delete window.startadmin
+    }
+  }, [])
+
+  // ─── Auto-load cached Polish stations instantly from device ──────────────
   useEffect(() => {
     const CACHE_KEY = 'pwa-pl-cache'
     const CACHE_TS  = 'pwa-pl-cache-ts'
+    let hasCache = false
     const cached = localStorage.getItem(CACHE_KEY)
     const ts     = Number(localStorage.getItem(CACHE_TS) || 0)
-    if (cached && Date.now() - ts < 7 * 86400000) {
+    if (cached) {
       try {
-        setExtraStations(JSON.parse(cached).map((station) => ({
-          ...station,
-          favicon: sanitizeStationImageUrl(station.favicon),
-        })))
-        return
+        const parsed = JSON.parse(cached)
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setExtraStations(parsed.map((station) => ({
+            ...station,
+            favicon: sanitizeStationImageUrl(station.favicon),
+          })))
+          hasCache = true
+        }
       } catch {}
     }
-    setInitialLoading(true)
+    // Load strictly from device while cache is fresh (< 7 days)
+    if (hasCache && Date.now() - ts < 7 * 86400000) return
+    if (!navigator.onLine) return
+    if (!hasCache) setInitialLoading(true)
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 8000)
     ;(async () => {
       for (const base of API_BASES) {
         try {
           const r = await fetch(
-            `${base}/json/stations/search?countrycode=PL&hidebroken=true&order=votes&reverse=true&limit=300`
+            `${base}/json/stations/search?countrycode=PL&hidebroken=true&order=votes&reverse=true&limit=300`,
+            { signal: controller.signal }
           )
           if (!r.ok) continue
           const data = await r.json()
@@ -521,36 +701,131 @@ export default function RadioPWA() {
               url: s.url_resolved || s.url,
             }))
             .filter(s => s.streamCandidates.length > 0)
-          setExtraStations(fresh)
-          localStorage.setItem(CACHE_KEY, JSON.stringify(fresh))
-          localStorage.setItem(CACHE_TS, String(Date.now()))
+          if (fresh.length > 0) {
+            setExtraStations(fresh)
+            try {
+              localStorage.setItem(CACHE_KEY, JSON.stringify(fresh))
+              localStorage.setItem(CACHE_TS, String(Date.now()))
+            } catch {}
+          }
           break
         } catch {}
       }
+      clearTimeout(timeoutId)
       setInitialLoading(false)
     })()
+    return () => {
+      clearTimeout(timeoutId)
+      controller.abort()
+    }
   }, [])
 
-  // ─── Play a station ───────────────────────────────────────────────────────
-  const playStation = useCallback(async (station, urlIdx = 0) => {
+  // ─── Station refs (shared by audio events, watchdog & mediaSession) ─────
+  const currentStationRef = useRef(currentStation)
+  const streamIdxRef      = useRef(streamIdx)
+  useEffect(() => { currentStationRef.current = currentStation }, [currentStation])
+  useEffect(() => { streamIdxRef.current = streamIdx }, [streamIdx])
+
+  // ─── Stream reconnect scheduler (handles stalled/dropped live streams) ───
+  const scheduleReconnectRef = useRef(null)
+
+  const startStream = useCallback(async (station, urlIdx = 0, isRetry = false) => {
     const audio = audioRef.current
-    if (!audio) return
-    const urls = station.streamCandidates || [station.url]
-    const url  = urls[urlIdx] || urls[0]
+    if (!audio || !station) return
+    const urls = (station.streamCandidates && station.streamCandidates.length > 0)
+      ? station.streamCandidates
+      : (station.url ? [station.url] : [])
+    if (!urls.length) return
+    const safeIdx = ((urlIdx % urls.length) + urls.length) % urls.length
+    const url = urls[safeIdx]
     if (!url) return
+
     clearTimeout(stallTimerRef.current)
+    clearTimeout(reconnectTimerRef.current)
+    const attemptId = ++playAttemptRef.current
+    wantPlayRef.current = true
+    if (!isRetry) retryCountRef.current = 0
+
     setIsBuffering(true)
     setCurrentStation(station)
-    setStreamIdx(urlIdx)
-    setNowPlaying('')
+    setStreamIdx(safeIdx)
+    if (!isRetry) setNowPlaying('')
+    currentStationRef.current = station
+    streamIdxRef.current = safeIdx
     currentSrcRef.current = url
+    lastAudioTimeRef.current = 0
+    lastProgressTsRef.current = Date.now()
+
+    // Connect timeout: if stream hasn't started within 8s, auto-retry / try fallback
+    stallTimerRef.current = setTimeout(() => {
+      if (playAttemptRef.current !== attemptId || !wantPlayRef.current) return
+      scheduleReconnectRef.current?.()
+    }, 8000)
+
     audio.src = url
+    audio.load()
     try {
       await audio.play()
-      localStorage.setItem('pwa-radio-last-id', station.id)
-    } catch {
-      setIsBuffering(false)
+      if (playAttemptRef.current !== attemptId) return
+      try { localStorage.setItem('pwa-radio-last-id', station.id) } catch {}
+    } catch (err) {
+      if (playAttemptRef.current !== attemptId) return
+      // AbortError means user switched station or paused during load — ignore
+      if (err?.name === 'AbortError') return
+      // NotAllowedError means browser requires user gesture — don't loop
+      if (err?.name === 'NotAllowedError') {
+        clearTimeout(stallTimerRef.current)
+        wantPlayRef.current = false
+        setIsBuffering(false)
+        setIsPlaying(false)
+        return
+      }
+      scheduleReconnectRef.current?.()
     }
+  }, [])
+
+  const scheduleReconnect = useCallback((immediate = false) => {
+    clearTimeout(stallTimerRef.current)
+    clearTimeout(reconnectTimerRef.current)
+    const station = currentStationRef.current
+    if (!station || !wantPlayRef.current) return
+    const attempt = retryCountRef.current
+    const maxRetries = 8
+    if (attempt >= maxRetries) {
+      setIsBuffering(false)
+      setIsPlaying(false)
+      return
+    }
+    const urls = (station.streamCandidates && station.streamCandidates.length > 0)
+      ? station.streamCandidates
+      : (station.url ? [station.url] : [])
+    const nextIdx = urls.length > 1 ? (streamIdxRef.current + 1) % urls.length : 0
+    const delays = [500, 1500, 3000, 5000, 8000, 12000, 15000, 20000]
+    const delay = immediate ? 200 : (delays[Math.min(attempt, delays.length - 1)] || 10000)
+    retryCountRef.current = attempt + 1
+    setIsBuffering(true)
+    reconnectTimerRef.current = setTimeout(() => {
+      if (!wantPlayRef.current) return
+      startStream(station, nextIdx, true)
+    }, delay)
+  }, [startStream])
+
+  useEffect(() => { scheduleReconnectRef.current = scheduleReconnect }, [scheduleReconnect])
+
+  // ─── Play / Pause helpers ────────────────────────────────────────────────
+  const playStation = useCallback((station, urlIdx = 0) => {
+    failedUrls.current.clear()
+    startStream(station, urlIdx, false)
+  }, [startStream])
+
+  const pausePlayback = useCallback(() => {
+    wantPlayRef.current = false
+    playAttemptRef.current += 1
+    clearTimeout(stallTimerRef.current)
+    clearTimeout(reconnectTimerRef.current)
+    audioRef.current?.pause()
+    setIsBuffering(false)
+    setIsPlaying(false)
   }, [])
 
   // ─── Toggle favorite ──────────────────────────────────────────────────────
@@ -573,116 +848,149 @@ export default function RadioPWA() {
     })
   }, [])
 
-  // ─── Audio element events ─────────────────────────────────────────────────
+  // ─── Audio element events (single clean set, auto-reconnect on drop) ────
   useEffect(() => {
     const audio = audioRef.current
     if (!audio) return
-    const onPlay    = () => { setIsPlaying(true);  setIsBuffering(false); clearTimeout(stallTimerRef.current) }
-    const onPause   = () => setIsPlaying(false)
-    const onWaiting = () => {
-      setIsBuffering(true)
+
+    const armStallTimer = () => {
+      if (!wantPlayRef.current) return
       clearTimeout(stallTimerRef.current)
+      const attemptId = playAttemptRef.current
       stallTimerRef.current = setTimeout(() => {
-        // Still stalled after 12s — force reconnect
-        if (!isPlayingRef.current && !currentSrcRef.current) return
-        const src = currentSrcRef.current
-        if (!src || !isPlayingRef.current) return
-        audio.src = ''
-        audio.load()
-        audio.src = src
-        audio.play().catch(() => {})
-      }, 12000)
+        if (playAttemptRef.current !== attemptId || !wantPlayRef.current) return
+        scheduleReconnectRef.current?.()
+      }, 8000)
     }
-    const onPlaying = () => { setIsPlaying(true);  setIsBuffering(false); clearTimeout(stallTimerRef.current) }
-    const onError   = () => {
-      const s = currentStation                                 // snapshot via ref below
-      if (!s) return
-      const urls = s.streamCandidates || []
-      const next = streamIdx + 1
-      if (next < urls.length && !failedUrls.current.has(urls[next])) {
-        failedUrls.current.add(audio.src)
-        playStation(s, next)
-      } else {
-        setIsPlaying(false); setIsBuffering(false)
+
+    const onPlay = () => {
+      lastProgressTsRef.current = Date.now()
+      setIsPlaying(true)
+    }
+    const onPlaying = () => {
+      clearTimeout(stallTimerRef.current)
+      clearTimeout(reconnectTimerRef.current)
+      retryCountRef.current = 0
+      lastAudioTimeRef.current = audio.currentTime || 0
+      lastProgressTsRef.current = Date.now()
+      setIsPlaying(true)
+      setIsBuffering(false)
+    }
+    const onPause = () => {
+      setIsPlaying(false)
+      if (!wantPlayRef.current) {
+        clearTimeout(stallTimerRef.current)
+        clearTimeout(reconnectTimerRef.current)
+        setIsBuffering(false)
       }
     }
+    const onWaiting = () => {
+      if (!wantPlayRef.current) return
+      setIsBuffering(true)
+      armStallTimer()
+    }
+    const onStalled = () => {
+      if (!wantPlayRef.current) return
+      setIsBuffering(true)
+      armStallTimer()
+    }
+    const onEnded = () => {
+      // Live radio streams should never end — CDN closed the connection (e.g. after 20–30 min)
+      if (!wantPlayRef.current) return
+      scheduleReconnectRef.current?.(true)
+    }
+    const onError = () => {
+      if (!wantPlayRef.current) {
+        setIsPlaying(false)
+        setIsBuffering(false)
+        return
+      }
+      scheduleReconnectRef.current?.()
+    }
+
     audio.addEventListener('play',    onPlay)
+    audio.addEventListener('playing', onPlaying)
     audio.addEventListener('pause',   onPause)
     audio.addEventListener('waiting', onWaiting)
-    audio.addEventListener('playing', onPlaying)
+    audio.addEventListener('stalled', onStalled)
+    audio.addEventListener('ended',   onEnded)
     audio.addEventListener('error',   onError)
     return () => {
       audio.removeEventListener('play',    onPlay)
+      audio.removeEventListener('playing', onPlaying)
       audio.removeEventListener('pause',   onPause)
       audio.removeEventListener('waiting', onWaiting)
-      audio.removeEventListener('playing', onPlaying)
+      audio.removeEventListener('stalled', onStalled)
+      audio.removeEventListener('ended',   onEnded)
       audio.removeEventListener('error',   onError)
     }
-  // currentStation and streamIdx need to be refs to avoid stale closure — use a ref trick:
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playStation])
+  }, [])
 
-  const currentStationRef = useRef(currentStation)
-  const streamIdxRef      = useRef(streamIdx)
-  useEffect(() => { currentStationRef.current = currentStation }, [currentStation])
-  useEffect(() => { streamIdxRef.current = streamIdx }, [streamIdx])
-
-  // Patch onError closure to use refs
+  // ─── Local watchdog (zero network cost): detects frozen sockets ──────────
   useEffect(() => {
-    const audio = audioRef.current
-    if (!audio) return
-    const onError = () => {
-      const s    = currentStationRef.current
-      const idx  = streamIdxRef.current
-      if (!s) return
-      const urls = s.streamCandidates || []
-      const next = idx + 1
-      if (next < urls.length && !failedUrls.current.has(urls[next])) {
-        failedUrls.current.add(audio.src)
-        playStation(s, next)
-      } else {
-        setIsPlaying(false); setIsBuffering(false)
+    const id = setInterval(() => {
+      const audio = audioRef.current
+      if (!audio || !wantPlayRef.current || !currentStationRef.current) return
+      if (audio.ended || audio.error) {
+        scheduleReconnectRef.current?.(true)
+        return
+      }
+      if (!audio.paused) {
+        const t = audio.currentTime || 0
+        if (t > lastAudioTimeRef.current + 0.01) {
+          lastAudioTimeRef.current = t
+          lastProgressTsRef.current = Date.now()
+        } else if (Date.now() - lastProgressTsRef.current > 12000) {
+          // Stream frozen silently for >12s — force clean reconnect
+          scheduleReconnectRef.current?.(true)
+        }
+      }
+    }, 5000)
+    return () => clearInterval(id)
+  }, [])
+
+  // ─── Recover stream when network returns or screen wakes up ─────────────
+  useEffect(() => {
+    const tryRecover = () => {
+      const audio = audioRef.current
+      const station = currentStationRef.current
+      if (!audio || !station || !wantPlayRef.current) return
+      if (audio.paused || audio.ended || audio.error || audio.readyState < 2) {
+        retryCountRef.current = 0
+        startStream(station, streamIdxRef.current, true)
       }
     }
-    audio.addEventListener('error', onError)
-    return () => audio.removeEventListener('error', onError)
-  }, [playStation])
-
-  // ─── Now-playing metadata poll via radio-browser API ─────────────────────
-  useEffect(() => {
-    clearInterval(nowPlayingTimerRef.current)
-    const id = currentStation?.id
-    if (!id || !isPlaying) return
-    // Only curated stations have UUIDs — skip pwa- prefix ones
-    const uuid = id.replace(/^pw-/, '')
-    if (uuid === id) return   // not a radio-browser UUID
-    const poll = async () => {
-      for (const base of API_BASES) {
-        try {
-          const r = await fetch(`${base}/json/stations/byuuid/${uuid}`)
-          if (!r.ok) continue
-          const [data] = await r.json()
-          if (data?.lastcheckok) {
-            const song = String(data.lastcheckok === 1 ? (data.tags || '') : '').trim()
-            if (song) setNowPlaying(song)
-          }
-          break
-        } catch {}
-      }
+    const onOnline = () => tryRecover()
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') tryRecover()
     }
-    nowPlayingTimerRef.current = setInterval(poll, 60000)
-    return () => clearInterval(nowPlayingTimerRef.current)
-  }, [currentStation, isPlaying])
+    window.addEventListener('online', onOnline)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [startStream])
 
   // ─── Toggle play / pause ──────────────────────────────────────────────────
   const togglePlay = useCallback(() => {
     const audio = audioRef.current
     if (!audio) return
-    if (isPlayingRef.current) { audio.pause() }
-    else if (currentStationRef.current) {
-      audio.play().catch(() => {})
+    if (wantPlayRef.current || isPlayingRef.current) {
+      pausePlayback()
+    } else if (currentStationRef.current) {
+      // Reconnect fresh if live stream is uninitialized, ended, errored, or lost buffer
+      if (!audio.src || audio.ended || audio.error || audio.readyState < 2) {
+        playStation(currentStationRef.current, streamIdxRef.current)
+      } else {
+        wantPlayRef.current = true
+        setIsBuffering(true)
+        audio.play().catch(() => {
+          playStation(currentStationRef.current, streamIdxRef.current)
+        })
+      }
     }
-  }, [])
+  }, [pausePlayback, playStation])
 
   // ─── Filtered + combined station list ────────────────────────────────────
   const allStations = useMemo(() => {
@@ -710,16 +1018,12 @@ export default function RadioPWA() {
     const genre = GENRES.find(g => g.id === genreId)
     if (genreId !== 'all') list = list.filter(s => stationMatchesGenre(s, genre))
     return list
-  }, [allStations, genreId, polandOnly, searchQuery, activeTab, favorites])
+  }, [allStations, genreId, polandOnly, searchQuery, activeTab, favorites, favStations])
 
-  // ─── Track list container height (for virtual scroll calculations) ────────
+  // ─── Reset list scroll only when filter/tab/search changes ───────────────
   useEffect(() => {
-    const el = listRef.current
-    if (!el) return
-    const ro = new ResizeObserver(([entry]) => setListHeight(entry.contentRect.height))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
+    if (listRef.current) listRef.current.scrollTop = 0
+  }, [activeTab, genreId, polandOnly, searchQuery])
 
   // ─── Live API search for unloaded stations ─────────────────────────────────
   const extraStationsRef = useRef(extraStations)
@@ -802,15 +1106,19 @@ export default function RadioPWA() {
   // Register action handlers once on mount
   useEffect(() => {
     if (!('mediaSession' in navigator)) return
-    navigator.mediaSession.setActionHandler('play',          () => { audioRef.current?.play().catch(() => {}) })
-    navigator.mediaSession.setActionHandler('pause',         () => { audioRef.current?.pause() })
-    navigator.mediaSession.setActionHandler('stop',          () => { audioRef.current?.pause() })
-    navigator.mediaSession.setActionHandler('nexttrack',     () => goNext())
-    navigator.mediaSession.setActionHandler('previoustrack', () => goPrev())
+    navigator.mediaSession.setActionHandler('play',          () => {
+      if (!maintenanceModeRef.current && currentStationRef.current) {
+        playStation(currentStationRef.current, streamIdxRef.current)
+      }
+    })
+    navigator.mediaSession.setActionHandler('pause',         () => pausePlayback())
+    navigator.mediaSession.setActionHandler('stop',          () => pausePlayback())
+    navigator.mediaSession.setActionHandler('nexttrack',     () => { if (!maintenanceModeRef.current) goNext() })
+    navigator.mediaSession.setActionHandler('previoustrack', () => { if (!maintenanceModeRef.current) goPrev() })
     // UWAGA: Nigdy nie dotykamy tu 'seekforward' ani 'seekbackward', nawet ustawiając je na null. 
     // Jakikolwiek ślad tych akcji w kodzie sprawia, że iOS ukrywa guziki zmiany utworów!
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [playStation, pausePlayback])
 
   // Update next/prev handlers when the station list changes
   useEffect(() => {
@@ -850,9 +1158,12 @@ export default function RadioPWA() {
   useEffect(() => { filteredStationsRef.current = filteredStations }, [filteredStations])
   const tvFocusIdxRef = useRef(tvFocusIdx)
   useEffect(() => { tvFocusIdxRef.current = tvFocusIdx }, [tvFocusIdx])
+  const maintenanceModeRef = useRef(maintenanceMode)
+  useEffect(() => { maintenanceModeRef.current = maintenanceMode }, [maintenanceMode])
 
   useEffect(() => {
     const onKey = (e) => {
+      if (maintenanceModeRef.current) return
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return
       const stations = filteredStationsRef.current
       const cur = tvFocusIdxRef.current
@@ -920,51 +1231,74 @@ export default function RadioPWA() {
     : null
 
   const activeFilters = (genreId !== 'all' ? 1 : 0) + (polandOnly ? 1 : 0)
-
-  // ─── Virtual scroll window ────────────────────────────────────────────────
-  const ROW_HEIGHT = 64
-  const OVERSCAN   = 5
-  const totalRows  = filteredStations.length
-  const startIdx   = Math.max(0, Math.floor(listScrollTop / ROW_HEIGHT) - OVERSCAN)
-  const endIdx     = Math.min(totalRows, Math.ceil((listScrollTop + listHeight) / ROW_HEIGHT) + OVERSCAN)
-  const spacerTop  = startIdx * ROW_HEIGHT
-  const spacerBot  = Math.max(0, (totalRows - endIdx) * ROW_HEIGHT)
+  const effectiveVolume = isMuted ? 0 : volume
+  const volumePct = Math.round(effectiveVolume * 100)
+  const ROW_HEIGHT = 68
 
   return (
     <div className="pwa-shell">
+      {/* Maintenance break overlay (controlled globally via Firebase flag) */}
+      {maintenanceMode && (
+        <div className="pwa-maintenance" role="alert" aria-live="assertive">
+          <div className="pwa-maintenance-card">
+            <img src="/branding/appicon-header.png" alt="" className="pwa-maintenance-logo" width="64" height="64" />
+            <h1 className="pwa-maintenance-title">Przerwa techniczna</h1>
+            <p className="pwa-maintenance-text">
+              Radio jest chwilowo niedostępne z powodu prac technicznych.<br />
+              Zapraszamy ponownie wkrótce!
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Seasonal background snow (auto Nov 1 – Feb 1, toggleable) */}
+      {!maintenanceMode && snowEnabled && (
+        <div className="pwa-snow" aria-hidden="true">
+          {SNOWFLAKES.map(f => (
+            <span
+              key={f.id}
+              className="pwa-snowflake"
+              style={{
+                left: f.left,
+                width: f.size,
+                height: f.size,
+                opacity: f.opacity,
+                animationDuration: f.duration,
+                animationDelay: f.delay,
+                '--drift': f.drift,
+              }}
+            />
+          ))}
+        </div>
+      )}
+
       {/* Hidden audio element — must be in DOM for iOS Safari autoplay policy */}
-      <audio ref={audioRef} preload="none" style={{display:'none'}} />
+      <audio ref={audioRef} preload="none" playsInline style={{display:'none'}} />
 
       {/* Main layout */}
-      <div className="pwa-layout">
+      {!maintenanceMode && <div className="pwa-layout">
 
         {/* Header */}
         <header className="pwa-header">
           <div className="pwa-brand">
-            <img src="/branding/appicon.png" alt="" className="pwa-brand-logo" />
+            <img src="/branding/appicon-header.png" alt="" className="pwa-brand-logo" width="42" height="42" />
             <div className="pwa-brand-titles">
               <span className="pwa-brand-text">Music Radio</span>
               <span className="pwa-brand-sub">Powered by MrPerru.</span>
             </div>
           </div>
 
-          {/* Download button — desktop only */}
-          <a
-            href="https://mrp3rru.github.io/music-app-web-site/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="pwa-download-btn pwa-desktop-only"
-            aria-label="Pobierz aplikację na komputer"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-              <polyline points="7 10 12 15 17 10"/>
-              <line x1="12" y1="15" x2="12" y2="3"/>
-            </svg>
-            Pobierz na PC
-          </a>
-
           <div className="pwa-header-right">
+            <button
+              type="button"
+              className={`pwa-snow-toggle${snowEnabled ? ' active' : ''}`}
+              onClick={toggleSnow}
+              aria-pressed={snowEnabled}
+              aria-label={snowEnabled ? 'Wyłącz śnieg' : 'Włącz śnieg'}
+              title={snowEnabled ? 'Wyłącz śnieg' : 'Włącz śnieg'}
+            >
+              {Ic.snow}
+            </button>
             <div className="pwa-online" aria-label={`${onlineCount} użytkowników online`}>
               <span className="pwa-online-dot" />
               <span className="pwa-online-count">{onlineCount}</span>
@@ -1026,6 +1360,38 @@ export default function RadioPWA() {
               <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zm2.5-6 5.5 4V8l-5.5 4zM16 6h2v12h-2z"/></svg>
             </button>
           </nav>
+
+          {/* Volume control */}
+          <div className="pwa-volume-control" role="group" aria-label="Głośność">
+            <button
+              type="button"
+              className="pwa-volume-btn"
+              onClick={toggleMute}
+              aria-label={effectiveVolume === 0 ? 'Wyłącz wyciszenie' : 'Wycisz'}
+              title={effectiveVolume === 0 ? 'Włącz dźwięk' : 'Wycisz'}
+            >
+              {effectiveVolume === 0 ? Ic.volMute : effectiveVolume < 0.5 ? Ic.volLow : Ic.volHigh}
+            </button>
+            <div className="pwa-volume-slider-wrap" style={{ '--pct': `${volumePct}%` }}>
+              <div className="pwa-volume-slider-fill" aria-hidden="true" />
+              <div className="pwa-volume-slider-thumb" aria-hidden="true" />
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.01"
+                value={effectiveVolume}
+                onChange={handleVolumeChange}
+                className="pwa-volume-slider-input"
+                aria-label="Poziom głośności"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={volumePct}
+                aria-valuetext={`${volumePct}%`}
+              />
+            </div>
+            <span className="pwa-volume-label" aria-hidden="true">{volumePct}%</span>
+          </div>
         </section>
 
         {/* Search bar + filter button */}
@@ -1136,10 +1502,8 @@ export default function RadioPWA() {
         </div>
 
         {/* Station list */}
-        <div className="pwa-station-list" role="list" ref={listRef} onScroll={e => setListScrollTop(e.currentTarget.scrollTop)}>
-          {spacerTop > 0 && <div style={{height: spacerTop, flexShrink: 0}} aria-hidden="true" />}
-          {filteredStations.slice(startIdx, endIdx).map((s, relIdx) => {
-            const absIdx   = startIdx + relIdx
+        <div className="pwa-station-list" role="list" ref={listRef}>
+          {filteredStations.map((s, absIdx) => {
             const isActive = currentStation?.id === s.id
             const imgSrc   = s.favicon || stationGradientArt(s.name)
             const isFav    = favorites.has(s.id)
@@ -1149,14 +1513,13 @@ export default function RadioPWA() {
                 key={s.id}
                 role="listitem"
                 ref={el => { tvRowRefs.current[absIdx] = el }}
-                tabIndex={0}
+                tabIndex={-1}
                 className={`pwa-station-row${isActive ? ' active' : ''}${isTvFocus ? ' tv-focus' : ''}`}
-                onFocus={() => setTvFocusIdx(absIdx)}
                 style={{ '--row-bg': getStationBgColor(s.id) }}
               >
                 <button
                   className="pwa-station-btn"
-                  onClick={() => playStation(s)}
+                  onClick={() => { setTvFocusIdx(-1); playStation(s) }}
                   aria-pressed={isActive}
                   aria-label={`Odtwórz ${s.name}`}
                 >
@@ -1191,7 +1554,6 @@ export default function RadioPWA() {
             )
           })}
 
-          {spacerBot > 0 && <div style={{height: spacerBot, flexShrink: 0}} aria-hidden="true" />}
           {/* Loading indicator */}
           {activeTab !== 'fav' && initialLoading && (
             <div className="pwa-loading-hint">{Ic.spinner} Ładowanie stacji...</div>
@@ -1201,10 +1563,10 @@ export default function RadioPWA() {
           )}
         </div>{/* /pwa-station-list */}
 
-      </div>{/* /pwa-layout */}
+      </div>} {/* /pwa-layout */}
 
       {/* Filter panel — bottom sheet */}
-      {showFilterPanel && (
+      {!maintenanceMode && showFilterPanel && (
         <div className="pwa-filter-overlay" onClick={() => setShowFilterPanel(false)}>
           <div className="pwa-filter-panel" onClick={e => e.stopPropagation()}>
             <div className="pwa-filter-handle" />
@@ -1247,7 +1609,7 @@ export default function RadioPWA() {
       )}
 
       {/* iOS search modal (replaces system prompt) */}
-      {isIOS && (
+      {!maintenanceMode && isIOS && (
         <div className={`pwa-search-modal-overlay${showSearchModal ? ' open' : ''}`} onClick={closeSearchModal} aria-hidden={!showSearchModal}>
           <div className="pwa-search-modal" onClick={e => e.stopPropagation()}>
             <p className="pwa-search-modal-title">Szukaj stacji</p>
