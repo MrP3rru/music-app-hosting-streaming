@@ -683,12 +683,29 @@ html, body, #root {
 
 @media (max-width: 480px) {
   .pwa-shuffle-btn {
-    padding: 0;
-    width: 42px;
+    width: 100%;
+    height: 38px;
+    padding: 0 14px;
   }
-  .pwa-shuffle-label {
+}
+
+/* Hide volume bar on touch phones/tablets and Smart TVs (use hardware remote/buttons) */
+@media (hover: none), (pointer: coarse) {
+  .pwa-volume-control {
     display: none;
   }
+  .pwa-shuffle-btn {
+    width: 100%;
+    height: 38px;
+  }
+}
+
+.pwa-shell.is-tv .pwa-volume-control {
+  display: none;
+}
+
+.pwa-shell.is-tv .pwa-scroll-arrows {
+  display: flex;
 }
 
 .pwa-volume-btn {
@@ -1929,31 +1946,40 @@ html, body, #root {
   }
 }
 
-/* ─── Scroll arrows bar (above list, horizontal) ────────────────────────────── */
+/* ─── Scroll arrows bar (above list, centered) ──────────────────────────────── */
 .pwa-scroll-arrows {
   flex-direction: row;
   align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  padding: 5px clamp(10px, 2vw, 20px);
+  justify-content: center;
+  gap: 10px;
+  padding: 6px clamp(12px, 2vw, 20px);
   flex-shrink: 0;
-  border-bottom: 1px solid rgba(255,255,255,0.05);
+  border-bottom: 1px solid rgba(255,255,255,0.06);
   background: rgba(4,10,20,0.35);
 }
 
 .pwa-scroll-arrow {
-  width: 32px;
+  width: 36px;
   height: 32px;
-  border-radius: 50%;
+  border-radius: 999px;
   border: 1px solid var(--border);
   background: rgba(255,255,255,0.06);
-  color: rgba(242,245,247,0.55);
+  color: rgba(242,245,247,0.70);
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
   cursor: pointer;
   transition: background 120ms, color 120ms, transform 80ms, border-color 120ms;
   flex-shrink: 0;
+}
+
+.pwa-scroll-arrow-top {
+  width: auto;
+  padding: 0 14px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .pwa-scroll-arrow svg {

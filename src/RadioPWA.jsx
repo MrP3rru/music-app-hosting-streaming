@@ -653,6 +653,10 @@ export default function RadioPWA() {
     const iPadOSDesktopUA = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1
     return iDevice || iPadOSDesktopUA
   }, [])
+  const isSmartTV          = useMemo(() => {
+    const ua = navigator.userAgent || ''
+    return /SmartTV|Tizen|Web0S|webOS|NetCast|BRAVIA|AppleTV|Android TV|AFTT|CrKey|HbbTV|VIDAA|GoogleTV/i.test(ua)
+  }, [])
 
   useEffect(() => { isPlayingRef.current = isPlaying }, [isPlaying])
 
@@ -1564,7 +1568,7 @@ export default function RadioPWA() {
   const ROW_HEIGHT = 68
 
   return (
-    <div className="pwa-shell">
+    <div className={`pwa-shell${isSmartTV ? ' is-tv' : ''}`}>
       {/* Maintenance break overlay (controlled globally via Firebase flag) */}
       {maintenanceMode && (
         <div className="pwa-maintenance" role="alert" aria-live="assertive">
@@ -1865,11 +1869,13 @@ export default function RadioPWA() {
           </button>
         </div>
 
-        {/* Scroll arrows bar — desktop/TV only, above the list */}
-        <div className="pwa-scroll-arrows pwa-desktop-only" aria-hidden="true">
+        {/* Scroll arrows bar — desktop/TV only, centered above the list */}
+        <div className="pwa-scroll-arrows pwa-desktop-only" aria-label="Nawigacja listy">
           <button
+            type="button"
             className="pwa-scroll-arrow"
             aria-label="Przewiń listę w górę"
+            title="W górę"
             onPointerDown={() => {
               listRef.current?.scrollBy({ top: -ROW_HEIGHT * 3, behavior: 'smooth' })
             }}
@@ -1879,8 +1885,22 @@ export default function RadioPWA() {
             </svg>
           </button>
           <button
+            type="button"
+            className="pwa-scroll-arrow pwa-scroll-arrow-top"
+            aria-label="Wróć na górę listy"
+            title="Wróć na górę"
+            onClick={() => {
+              listRef.current?.scrollTo({ top: 0, behavior: 'auto' })
+            }}
+          >
+            {Ic.arrowUp}
+            <span>Na górę</span>
+          </button>
+          <button
+            type="button"
             className="pwa-scroll-arrow"
             aria-label="Przewiń listę w dół"
+            title="W dół"
             onPointerDown={() => {
               listRef.current?.scrollBy({ top: ROW_HEIGHT * 3, behavior: 'smooth' })
             }}
