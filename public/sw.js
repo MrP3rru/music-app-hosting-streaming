@@ -4,7 +4,7 @@
 //  • JS/CSS/img  → cache-first    (po 1. wizycie ładowane wyłącznie z urządzenia)
 //  • wszystko cross-origin        → przeźroczysty bypass (streamy, Firebase, API)
 
-const CACHE = 'music-radio-v11'
+const CACHE = 'music-radio-v18'
 
 // Rozszerzenia do cache'owania (tylko same-origin)
 const CACHEABLE = /\.(js|css|png|svg|ico|webp|jpg|jpeg|woff2?|ttf|webmanifest)$/i

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
+import { useEffect, useRef, useState, useCallback, useMemo, memo } from 'react'
 import './RadioPWA.css'
 import { ref as fbRef, onValue, push, set, remove, onDisconnect, serverTimestamp } from 'firebase/database'
 import { db } from './firebase'
@@ -15,19 +15,19 @@ const CURATED = [
   // ─── Główne ───────────────────────────────────────────────────────────────
   _s('vibefm',     'Vibe FM',                 'dance,electronic,hits,polskie', 128, ['https://ic2.smcdn.pl/6490-1.aac','https://ic1.smcdn.pl/6490-1.aac'], 'https://www.vibefm.pl/favicon.ico'),
   _s('rmffm',      'RMF FM',                  'pop,hits,polskie',   128, ['https://rs9-krk2.rmfstream.pl/RMFFM48','https://rs202-krk.rmfstream.pl/rmf_fm'], 'https://www.rmf.fm/favicon.ico'),
-  _s('radiozet',   'Radio ZET',               'pop,hits,polskie',   128, ['https://zt01.cdn.eurozet.pl/zet-net.mp3'], 'https://www.radiozet.pl/favicon.ico'),
-  _s('eska_glowna','Radio Eska',              'pop,hits,polskie',   128, ['https://ic2.smcdn.pl/3990-1.aac','https://ic1.smcdn.pl/3990-1.aac'], 'https://www.eska.pl/favicon.ico'),
-  _s('meloradio',  'Meloradio',               'pop,ballads,polskie', 128, ['https://ml02.cdn.eurozet.pl/mel-wro.mp3','https://ml.cdn.eurozet.pl/mel-net.mp3'], ''),
-  _s('antyradio',  'Antyradio',               'rock,polskie',        128, ['https://an03.cdn.eurozet.pl/ant-waw.mp3','https://an01.cdn.eurozet.pl/ant-waw.mp3'], 'https://www.antyradio.pl/favicon.ico'),
-  _s('voxfm',      'VOX FM',                  'pop,polskie',         128, ['https://ic2.smcdn.pl/3990-1.mp3','https://ic1.smcdn.pl/3990-1.mp3'], ''),
-  _s('tokfm',      'TOK FM',                  'news,talk,polskie',   128, ['https://radiostream.pl/tuba10-1.mp3'], 'https://www.tokfm.pl/favicon.ico'),
-  _s('radio357',   'Radio 357',               'pop,rock,polskie',    128, ['https://stream.radio357.pl'], ''),
-  _s('chillizet',  'Chilli ZET',              'pop,hits,polskie',    128, ['https://ch.cdn.eurozet.pl/chi-net.mp3'], ''),
+  _s('radiozet',   'Radio ZET',               'pop,hits,polskie',   128, ['https://zt01.cdn.eurozet.pl/zet-net.mp3'], 'https://v.wpimg.pl/OTBjLmpwYDUjCDpeXwxtIGBQbgQZVWN2N0h2T19Bf2Q6RSMdFRkpOW8fPAEfFit5IxolQwcHLDAsRDwBX0csYXRTLVRJWn9nel5hWRVGfXkjCS5eXRN8YHZZe1UUEnZkIUQmHRdVMg'),
+  _s('eska_glowna','Radio Eska',              'pop,hits,polskie',   128, ['https://ic2.smcdn.pl/3990-1.aac','https://ic1.smcdn.pl/3990-1.aac'], 'https://v.wpimg.pl/NTMyLmpwYTUsGzpeXwxsIG9DbgQZVWJ2OFt2T19BfmQ1ViMdFRkoOWAMPAEfFip5LAklQwcHLTAjVzwBXxZ5ZCwfeQkSWncxLkthWRVFLXkvSXtcXUd8YywbLlhFR3tnf1cmHRdVMw'),
+  _s('meloradio',  'Meloradio',               'pop,ballads,polskie', 128, ['https://ml02.cdn.eurozet.pl/mel-wro.mp3','https://ml.cdn.eurozet.pl/mel-net.mp3'], 'https://v.wpimg.pl/ZjdmLnBudQsFDzpdbQ54HkZXbgcrV3ZIEU92TG1DalocQiMeJxs8B0kYPAItFD5HBR0lQDUFOQ4KQzwCbUBiXQBUfQh7WG4JVQ9hWndNbEdcXnpXbxdpX1EPfg1xFjxdAkM8ACVXJw'),
+  _s('antyradio',  'Antyradio',               'rock,polskie',        128, ['https://an03.cdn.eurozet.pl/ant-waw.mp3','https://an01.cdn.eurozet.pl/ant-waw.mp3'], 'https://v.wpimg.pl/YjQ0LmpwdgswUjpeXwx7HnMKbgQZVXVIJBJ2T19BaVopHyMdFRk_B3xFPAEfFj1HMEAlQwcHOg4_HjwBXxFhXGVTdV5FWm0PMwZhWURDPUdpCXlUXUBqW2YJL1lDQDteZR4mHRdVJA'),
+  _s('voxfm',      'VOX FM',                  'pop,polskie',         128, ['https://ic2.smcdn.pl/3990-1.mp3','https://ic1.smcdn.pl/3990-1.mp3'], 'https://v.wpimg.pl/Mzg1LmpwYhsGUzpeXwxvDkULbgQZVWFYEhN2T19BfUofHiMdFRkrF0pEPAEfFilXBkElQwcHLh4JHzwBXxN7HFQCdQlDWi4eUgVhWRQVeFcFBn5aXUN6T1QAe18VFH5CUh8mHRdVMA'),
+  _s('tokfm',      'TOK FM',                  'news,talk,polskie',   128, ['https://radiostream.pl/tuba10-1.mp3'], 'https://v.wpimg.pl/MjJlLnBuYgsrDjpdbQ5vHmhWbgcrV2FIP052TG1DfVoyQyMeJxsrB2cZPAItFClHKxwlQDUFLg4kQjwCbUUuD3NZKFZ3WHlacw9hWndDdUdzVHUMbxMuCXlcKQtwF39YL0I8ACVXMA'),
+  _s('radio357',   'Radio 357',               'pop,rock,polskie',    128, ['https://stream.radio357.pl'], 'https://v.wpimg.pl/ZDc5LmpwdSUCVzpeXwx4MEEPbgQZVXZmFhd2T19BanQbGiMdFRk8KU5APAEfFj5pAkUlQwcHOSANGzwBX0E4fFAMfglGWmpzVgVhWRNAb2laU3RaXUVpfAIBegsVRz5zWhsmHRdVJw'),
+  _s('chillizet',  'Chilli ZET',              'pop,hits,polskie',    128, ['https://ch.cdn.eurozet.pl/chi-net.mp3'], 'https://v.wpimg.pl/NmY1LmpwYQw4UzpeXwxsGXsLbgQZVWJPLBN2T19Bfl0hHiMdFRkoAHREPAEfFipAOEElQwcHLQk3HzwBX08qWD8CdFwVWi9ZPAFhWUMTd0BhUnUMXUF8WjxVdFwUFngLbB8mHRdVMw'),
   // ─── Impreza / Praca / Hits (Zastępstwa Open FM) ────────────────────────
   _s('eska_impreza','Eska IMPREZA',           'dance,electronic,hits', 128, ['https://ic2.smcdn.pl/2180-1.aac','https://ic1.smcdn.pl/2180-1.aac'], ''),
   _s('eska_hits',  'Eska 100% HITS',          'pop,hits',            128, ['https://ic2.smcdn.pl/2110-1.aac','https://ic1.smcdn.pl/2110-1.aac'], ''),
-  _s('eska_rock',  'Eska ROCK',               'rock',                128, ['https://ic2.smcdn.pl/5380-1.aac','https://ic1.smcdn.pl/5380-1.aac'], 'https://www.eskarock.pl/favicon.ico'),
-  _s('zloteprzeboje','Złote Przeboje',        'pop,retro,polskie',   128, ['https://radiostream.pl/tuba9-1.mp3', 'https://radiostream.pl/tuba10-1.mp3'], 'https://zloteprzeboje.pl/favicon.ico'),
+  _s('eska_rock',  'Eska ROCK',               'rock',                128, ['https://ic2.smcdn.pl/5380-1.aac','https://ic1.smcdn.pl/5380-1.aac'], 'https://v.wpimg.pl/ZTJlLmpwdTUrDjpeXwx4IGhWbgQZVXZ2P052T19BamQyQyMdFRk8OWcZPAEfFj55KxwlQwcHOTAkQjwBX0VrYHwJeltJWjllKV1hWUISbXlzCX4OXU84NyxUeVUTQD9mL0ImHRdVJw'),
+  _s('zloteprzeboje','Złote Przeboje',        'pop,retro,polskie',   128, ['https://radiostream.pl/tuba9-1.mp3', 'https://radiostream.pl/tuba10-1.mp3'], 'https://v.wpimg.pl/MGVmLnBuYiY3DzpdbQ5vM3RXbgcrV2FlI092TG1DfXcuQiMeJxsrKnsYPAItFClqNx0lQDUFLiM4QzwCbRZ9dGALf1YjWHl1NFphWiAXdGo3Wy5Ybxd7fjcIe1hyFH0iMEM8ACVXMA'),
   // ─── Open FM (Bramka getradio.reconv.pl) ────────────────────────────────
   _s('ofm_trap_pl',  'OpenFM TRAP PL',          'hip-hop,rap,trap',    128, ['https://getradio.reconv.pl/openfm?s=trap-pl'], 'https://v.wpimg.pl/NzVkLmpwYRs3CTpeXwxsDnRRbgQZVWJYI0l2T19BfkouRCMdFRkoF3sePAEfFipXNxslQwcHLR44RTwBXxYoGGddKFgUWipPZlphWUZGe1dvXXUMXUAoT2JTLVUVQ3lPMkUmHRdVMw'),
   _s('ofm_hip_hop',  'OpenFM Hip-Hop Klasyk',   'hip-hop,rap',         128, ['https://getradio.reconv.pl/openfm?s=hip-hop-klasyk'], 'https://v.wpimg.pl/YWI4LmpwdjYoVjpeXwx7I2sObgQZVXV1PBZ2T19BaWcxGyMdFRk_OmRBPAEfFj16KEQlQwcHOjMnGjwBX0U4YS9XdF9BWjhiewNhWRJEbXpwDC4PXRE7ZX4GKFURETg1cRomHRdVJA'),
@@ -57,7 +57,7 @@ const CURATED = [
   _s('ofm_classic_pty','OpenFM Classic Party',  'retro,dance',         128, ['https://getradio.reconv.pl/openfm?s=classic-party'], 'https://v.wpimg.pl/ZmIwLmpwdQwoFTpeXwx4GWtNbgQZVXZPPFV2T19Bal0xWCMdFRk8AGQCPAEfFj5AKAclQwcHOQknWTwBX0A8DCtELQ4RWjwIf0dhWUBAP0AoEy8PXRQ8DywVfV5DQjwPeVkmHRdVJw'),
   _s('ofm_spokojne', 'OpenFM Spokojne Hity',    'chillout,ballads',    128, ['https://getradio.reconv.pl/openfm?s=spokojne-hity'], 'https://v.wpimg.pl/YjY5Lmpwdgs4VzpeXwx7HnsPbgQZVXVILBd2T19BaVohGiMdFRk_B3RAPAEfFj1HOEUlQwcHOg43GzwBX0A4XG0MfVlFWjsLPFNhWRNEYUdgVC5eXUQ6W2AMellFQDtcYBsmHRdVJA'),
   _s('ofm_90s_chill','OpenFM 90s Chill',        'retro,chillout',      128, ['https://getradio.reconv.pl/openfm?s=90s-chill'], 'https://v.wpimg.pl/NThkLmpwYTUJCTpeXwxsIEpRbgQZVWJ2HUl2T19BfmQQRCMdFRkoOUUePAEfFip5CRslQwcHLTAGRTwBXxJ8bV1aKFVCWnZsX1hhWUEVfnkJXXxbXUAsNl9SKVsTQHtsDEUmHRdVMw'),
-  _s('ofm_po_polsku_60_70', 'Po Polsku 60s &amp; 70s', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=po-polsku-60-70'], 'https://v.wpimg.pl/NDkyLmpwYSUKGzpeXwxsMElDbgQZVWJmHlt2T19BfnQTViMdFRkoKUYMPAEfFippCgklQwcHLSAFVzwBXxUqIA8bfVgSWih2CUBhWUhHfGkKQS1dXUB-dQ8cel8VEXp9WVcmHRdVMw'),
+  _s('ofm_po_polsku_60_70', 'Po Polsku 60s & 70s', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=po-polsku-60-70'], 'https://v.wpimg.pl/NDkyLmpwYSUKGzpeXwxsMElDbgQZVWJmHlt2T19BfnQTViMdFRkoKUYMPAEfFippCgklQwcHLSAFVzwBXxUqIA8bfVgSWih2CUBhWUhHfGkKQS1dXUB-dQ8cel8VEXp9WVcmHRdVMw'),
   _s('ofm_1001_hits', '1001 Hits', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=1001-hits'], 'https://v.wpimg.pl/MzgzLmpwYhsGGDpeXwxvDkVAbgQZVWFYElh2T19BfUofVSMdFRkrF0oPPAEfFilXBgolQwcHLh4JVDwBX0J4HgEfflkWWilNV0lhWRYSdVdfHnpcXUR_HFJPKV4UQH5CVFQmHRdVMA'),
   _s('ofm_biesiada_slaska', 'Biesiada Śląska', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=biesiada-slaska'], 'https://v.wpimg.pl/NzI2LmpwYRsoUDpeXwxsDmsIbgQZVWJYPBB2T19BfkoxHSMdFRkoF2RHPAEfFipXKEIlQwcHLR4nHDwBX0coHn0ALVhHWnZLK1ZhWRMSKldxBHRYXUIsTHsAdAgTQHlIfxwmHRdVMw'),
   _s('ofm_weekend_chill', 'Weekend Chill', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=weekend-chill'], 'https://v.wpimg.pl/NGQzLmpwYSYwGDpeXwxsM3NAbgQZVWJlJFh2T19BfncpVSMdFRkoKnwPPAEfFipqMAolQwcHLSM_VDwBX0MsIjdCdQkTWn12YR9hWREVKmowGS5VXRQtcjUce19ARHojYlQmHRdVMw'),
@@ -84,7 +84,7 @@ const CURATED = [
   _s('ofm_hip_hop_pl', 'Hip-Hop PL', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=hip-hop-pl'], 'https://v.wpimg.pl/MTU5LmpwYjU0VzpeXwxvIHcPbgQZVWF2IBd2T19BfWQtGiMdFRkrOXhAPAEfFil5NEUlQwcHLjA7GzwBX0UrNzMHfVpDWnpgZwdhWUMUeXk0BnlUXRN4MG1RKV8TQHxhbBsmHRdVMA'),
   _s('ofm_latino_hits', 'Latino Hits', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=latino-hits'], 'https://v.wpimg.pl/ZGIzLmpwdSYoGDpeXwx4M2tAbgQZVXZlPFh2T19BancxVSMdFRk8KmQPPAEfFj5qKAolQwcHOSMnVDwBXxNsJXoff1URWmsmfBxhWRMWbGooHCkMXRJsJSpCeFhDRz4lelQmHRdVJw'),
   _s('ofm_biesiada', 'Biesiada', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=biesiada'], 'https://v.wpimg.pl/ZjU5LmpwdQs0VzpeXwx4HncPbgQZVXZIIBd2T19BalotGiMdFRk8B3hAPAEfFj5HNEUlQwcHOQ47GzwBXxE7XW1UeAlHWmJSbQNhWUUTY0dsBn9ZXUFsWDMBKVgUEjxfbBsmHRdVJw'),
-  _s('ofm_beats_bass', 'Beats &amp; Bass', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=beats-bass'], 'https://v.wpimg.pl/YzY1Lmpwdhs4UzpeXwx7DnsLbgQZVXVYLBN2T19BaUohHiMdFRk_F3REPAEfFj1XOEElQwcHOh43HzwBX0RtGGpUfl9CWj1ObwlhWRJEb1dhU3kIXURhQzoHLlgVFDpMbB8mHRdVJA'),
+  _s('ofm_beats_bass', 'Beats & Bass', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=beats-bass'], 'https://v.wpimg.pl/YzY1Lmpwdhs4UzpeXwx7DnsLbgQZVXVYLBN2T19BaUohHiMdFRk_F3REPAEfFj1XOEElQwcHOh43HzwBX0RtGGpUfl9CWj1ObwlhWRJEb1dhU3kIXURhQzoHLlgVFDpMbB8mHRdVJA'),
   _s('ofm_w_podrozy', 'W Podróży', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=w-podrozy'], 'https://v.wpimg.pl/ZDkzLmpwdSUKGDpeXwx4MElAbgQZVXZmHlh2T19BanQTVSMdFRk8KUYPPAEfFj5pCgolQwcHOSAFVDwBX0RvcghKLVUTWm8lXB9hWUEVPmkJTXQIXUI4fFNMeF1AFT59WFQmHRdVJw'),
   _s('ofm_alt_freszzz', 'Świeże Dźwięki', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=alt-freszzz'], 'https://v.wpimg.pl/ZmQ4LmpwdQwwVjpeXwx4GXMObgQZVXZPJBZ2T19Bal0pGyMdFRk8AHxBPAEfFj5AMEQlQwcHOQk_GjwBX0duXmkEfw5IWmxYYVFhWUkVbEAzUShdXUVpXWcNeVRERjwJaRomHRdVJw'),
   _s('ofm_24h_party_best_', 'Viral FM', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=24h-party-best-djs'], 'https://v.wpimg.pl/YzEzLmpwdhskGDpeXwx7DmdAbgQZVXVYMFh2T19BaUo9VSMdFRk_F2gPPAEfFj1XJAolQwcHOh4rVDwBX08_HndPfFoRWmxDJ01hWUlDOFd8TikPXUFtSHMbdVhJQjpLdlQmHRdVJA'),
@@ -106,7 +106,7 @@ const CURATED = [
   _s('ofm_500_rnb_hits', '500 R\'n\'B Hits', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=500-rnb-hits'], 'https://v.wpimg.pl/MGM3LmpwYiYsUTpeXwxvM28JbgQZVWFlOBF2T19BfXc1HCMdFRkrKmBGPAEfFilqLEMlQwcHLiMjHTwBXxF9dn5SeVQTWn4kfQRhWUEVf2ovBS9eXRR_I3wLfAlHTn0keh0mHRdVMA'),
   _s('ofm_smutne_piosenki', 'Smutno...', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=smutne-piosenki'], 'https://v.wpimg.pl/NWI5LmpwYTYoVzpeXwxsI2sPbgQZVWJ1PBd2T19BfmcxGiMdFRkoOmRAPAEfFip6KEUlQwcHLTMnGzwBXxJ7YypXfFwUWnxjeQxhWRFBKHpwAnkJXUB-bn0HdFhIFns1cBsmHRdVMw'),
   _s('ofm_smooth_jazz', 'Smooth Jazz', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=smooth-jazz'], 'https://v.wpimg.pl/ODI2LmpwYCUoUDpeXwxtMGsIbgQZVWNmPBB2T19Bf3QxHSMdFRkpKWRHPAEfFitpKEIlQwcHLCAnHDwBX0F5Ji1UdA5EWit8KwNhWUUWfmkoASlfXRYqICwLdF8SQnd2fxwmHRdVMg'),
-  _s('ofm_po_polsku_80s_9', 'Po Polsku 80s &amp; 90s', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=po-polsku-80s-90s'], 'https://v.wpimg.pl/Y2JhLmpwdlMrCjpeXwx7RmhSbgQZVXUQP0p2T19BaQIyRyMdFRk_X2cdPAEfFj0fKxglQwcHOlYkRjwBXxVoV3paew5HWmkDf19hWUEVaR9yXHUMXRQ7US8KLQ5DFDpQK0YmHRdVJA'),
+  _s('ofm_po_polsku_80s_9', 'Po Polsku 80s & 90s', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=po-polsku-80s-90s'], 'https://v.wpimg.pl/Y2JhLmpwdlMrCjpeXwx7RmhSbgQZVXUQP0p2T19BaQIyRyMdFRk_X2cdPAEfFj0fKxglQwcHOlYkRjwBXxVoV3paew5HWmkDf19hWUEVaR9yXHUMXRQ7US8KLQ5DFDpQK0YmHRdVJA'),
   _s('ofm_pozytywki', 'Pozytywki', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=pozytywki'], 'https://v.wpimg.pl/MWEwLmpwYjYkFTpeXwxvI2dNbgQZVWF1MFV2T19BfWc9WCMdFRkrOmgCPAEfFil6JAclQwcHLjMrWTwBX0cpZyBFfVREWnVhdURhWRVPf3p9Fn9VXRErMXMWeFRGRnw2dVkmHRdVMA'),
   _s('ofm_hygge', 'Kocyk', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=hygge'], 'https://v.wpimg.pl/MjgzLmpwYgsGGDpeXwxvHkVAbgQZVWFIElh2T19BfVofVSMdFRkrB0oPPAEfFilHBgolQwcHLg4JVDwBX0V4D1BJeVtJWnULVUlhWUJCdEcFG34JXUB1X1FCKA8VFX9SVFQmHRdVMA'),
   _s('ofm_piano_chill', 'Piano Chill', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=piano-chill'], 'https://v.wpimg.pl/Y2E2LmpwdlMkUDpeXwx7RmcIbgQZVXUQMBB2T19BaQI9HSMdFRk_X2hHPAEfFj0fJEIlQwcHOlYrHDwBX046BnFRLwsRWmsBJgVhWUcSah98AXlUXUJoVyNWLw9ERTpTcxwmHRdVJA'),
@@ -132,8 +132,8 @@ const CURATED = [
   _s('ofm_90s_rock', '90s Rock', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=90s-rock'], 'https://v.wpimg.pl/ZWJlLmpwdTYrDjpeXwx4I2hWbgQZVXZ1P052T19BamcyQyMdFRk8OmcZPAEfFj56KxwlQwcHOTMkQjwBX0RpNCtUeVxFWjg1eQlhWUJEY3ooCH1UXURsZHkKdQtFET81L0ImHRdVJw'),
   _s('ofm_polska_rocks', 'Polska Rocks!', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=polska-rocks'], 'https://v.wpimg.pl/YjVkLmpwdgs3CTpeXwx7HnRRbgQZVXVII0l2T19BaVouRCMdFRk_B3sePAEfFj1HNxslQwcHOg44RTwBXxFuUjNceVRAWjwPZFphWRNPbEdvUi1fXU5hUm9feAxEEjtfMkUmHRdVJA'),
   _s('ofm_we_dwoje', 'We Dwoje', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=we-dwoje'], 'https://v.wpimg.pl/MzE3LmpwYhskUTpeXwxvDmcJbgQZVWFYMBF2T19BfUo9HCMdFRkrF2hGPAEfFilXJEMlQwcHLh4rHTwBX0F1QnQDelUWWi4cfABhWUBCeld9Ci4LXUF9SHwFel9BQn5Lch0mHRdVMA'),
-  _s('ofm_sexy_soul_rnb', 'Soul &amp; R\'n\'B Cafe', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=sexy-soul-rnb'], 'https://v.wpimg.pl/Nzg2LmpwYRsGUDpeXwxsDkUIbgQZVWJYEhB2T19BfkofHSMdFRkoF0pHPAEfFipXBkIlQwcHLR4JHDwBX0V4TQIHe11EWipMVQFhWUBDKlcGVnRbXRV8HgRQewsTTnlCURwmHRdVMw'),
-  _s('ofm_chill_lofi_beat', 'Chill &amp; Lofi Beats', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=chill-lofi-beats'], 'https://v.wpimg.pl/ZmY3LmpwdQw4UTpeXwx4GXsJbgQZVXZPLBF2T19Bal0hHCMdFRk8AHRGPAEfFj5AOEMlQwcHOQk3HTwBXxI5CWlWew4RWmleblFhWRNOOEA4BH5bXU5sW2wKLgkRRTwLbh0mHRdVJw'),
+  _s('ofm_sexy_soul_rnb', 'Soul & R\'n\'B Cafe', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=sexy-soul-rnb'], 'https://v.wpimg.pl/Nzg2LmpwYRsGUDpeXwxsDkUIbgQZVWJYEhB2T19BfkofHSMdFRkoF0pHPAEfFipXBkIlQwcHLR4JHDwBX0V4TQIHe11EWipMVQFhWUBDKlcGVnRbXRV8HgRQewsTTnlCURwmHRdVMw'),
+  _s('ofm_chill_lofi_beat', 'Chill & Lofi Beats', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=chill-lofi-beats'], 'https://v.wpimg.pl/ZmY3LmpwdQw4UTpeXwx4GXsJbgQZVXZPLBF2T19Bal0hHCMdFRk8AHRGPAEfFj5AOEMlQwcHOQk3HTwBXxI5CWlWew4RWmleblFhWRNOOEA4BH5bXU5sW2wKLgkRRTwLbh0mHRdVJw'),
   _s('ofm_bajki', 'Bajki', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=bajki'], 'https://v.wpimg.pl/MTdiLmpwYjUFCzpeXwxvIEZTbgQZVWF2EUt2T19BfWQcRiMdFRkrOUkcPAEfFil5BRklQwcHLjAKRzwBX0J7bF1ceV1AWi4yUQ1hWUlOdXkFCHlUXRR_NVwPeV5DE3xjBkcmHRdVMA'),
   _s('ofm_80s_chill', '80s Chill', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=80s-chill'], 'https://v.wpimg.pl/OThlLnBuYDUJDjpdbQ5tIEpWbgcrV2N2HU52TG1Df2QQQyMeJxspOUUZPAItFCt5CRwlQDUFLDAGQjwCbRR5ZFldKgghWCpkWwphWntEK3lQXC5Yb0J3Yw5eKQokRHZsDUI8ACVXMg'),
   _s('ofm_alt_cafe', 'Alt Cafe', 'openfm', 128, ['https://getradio.reconv.pl/openfm?s=alt-cafe'], 'https://v.wpimg.pl/NTk2LmpwYTUKUDpeXwxsIEkIbgQZVWJ2HhB2T19BfmQTHSMdFRkoOUZHPAEfFip5CkIlQwcHLTAFHDwBXxF3NVoBelVJWnxnWgFhWRRGK3kJUH1cXUZ8ZQgEeVxCT3ttXRwmHRdVMw'),
@@ -231,11 +231,11 @@ const CURATED = [
   _s('rmf_80s',      'RMF 80s',                 'retro,80s',           128, ['https://rs9-krk2-cyfronet.rmfstream.pl/rmf_80s'], ''),
   _s('rmf_90s',      'RMF 90s',                 'retro,90s',           128, ['https://rs9-krk2-cyfronet.rmfstream.pl/rmf_90s'], ''),
   _s('rmf_hiphop',   'RMF Hip Hop',             'hip-hop,rap',         128, ['https://rs9-krk2-cyfronet.rmfstream.pl/rmf_hip_hop'], ''),
-  _s('eska_rap',     'Eska RAP / TRAP',         'hip-hop,rap,trap',    128, ['https://ic2.smcdn.pl/6240-1.aac', 'https://ic1.smcdn.pl/6240-1.aac'], 'https://www.eska.pl/favicon.ico'),
+  _s('eska_rap',     'Eska RAP / TRAP',         'hip-hop,rap,trap',    128, ['https://ic2.smcdn.pl/6240-1.aac', 'https://ic1.smcdn.pl/6240-1.aac'], ''),
   _s('rmf_rock',     'RMF Polski Rock',         'rock,polskie',        128, ['https://rs9-krk2-cyfronet.rmfstream.pl/rmf_polski_rock'], ''),
   _s('rmf_poplista', 'RMF Poplista (Top)',      'pop,hits',            128, ['https://rs9-krk2-cyfronet.rmfstream.pl/rmf_poplista'], ''),
   _s('rmf_love',     'RMF Love (Spokojne)',     'chillout,ballads',    128, ['https://rs9-krk2-cyfronet.rmfstream.pl/rmf_love'], ''),
-  _s('rmfclassic',   'RMF Classic',             'classical',           48,  ['https://rs103-krk-cyfronet.rmfstream.pl/rmf_classic','https://rs9-krk2.rmfstream.pl/rmf_classic'], 'https://www.rmfclassic.pl/favicon.ico'),
+  _s('rmfclassic',   'RMF Classic',             'classical',           48,  ['https://rs103-krk-cyfronet.rmfstream.pl/rmf_classic','https://rs9-krk2.rmfstream.pl/rmf_classic'], 'https://v.wpimg.pl/NDBlLmpwYSUjDjpeXwxsMGBWbgQZVWJmN052T19BfnQ6QyMdFRkoKW8ZPAEfFippIxwlQwcHLSAsQjwBX0F2cCNceV9GWipyJg1hWREUfWl7CHpeXU8tISAPfFUTRnp0J0ImHRdVMw'),
   _s('rmfmaxxx',     'RMF MAXXX',               'dance,electronic',    48,  ['https://rs9-krk2-cyfronet.rmfstream.pl/RMFMAXXX48','https://rs101-krk.rmfstream.pl/RMFMAXXX48'], ''),
 ]
 
@@ -257,20 +257,93 @@ const API_BASES = [
 ]
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
+function escapeXml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+const _svgArtCache = new Map()
+
 function stationGradientArt(name) {
-  let h = 0
-  for (const c of (name || '')) { h = ((h << 5) - h) + c.charCodeAt(0); h |= 0 }
-  const hue = Math.abs(h) % 360
-  const words = (name || 'R').trim().split(/\s+/).slice(0, 2)
-  // Wyśrodkowanie na płótnie 512x512
-  const baseY = words.length === 1 ? 256 : 210
-  const textEls = words.map((w, i) =>
-    `<text x="256" y="${baseY + i * 90}" text-anchor="middle" dominant-baseline="middle" font-family="system-ui,sans-serif" font-size="80" font-weight="800" fill="rgba(255,255,255,0.92)">${w.slice(0, 10)}</text>`
-  ).join('')
-  
-  // Wymuszony rozmiar 512x512 dla systemów (iOS lock screen), marginy zapewniające brak ucięcia tekstu (viewBox)
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="hsl(${hue},55%,52%)"/><stop offset="100%" stop-color="hsl(${hue},65%,18%)"/></linearGradient></defs><rect width="512" height="512" fill="url(#g)"/><rect width="512" height="512" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="30"/>${textEls}</svg>`
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`
+  const raw = String(name || 'Radio').trim() || 'Radio'
+  if (_svgArtCache.has(raw)) return _svgArtCache.get(raw)
+
+  // Clean display label (strip parenthetical suffixes like "(Impreza)" for crisp badge text)
+  const clean = raw.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim() || raw
+  const upper = clean.toUpperCase()
+
+  let c1, c2, accent, topLine, botLine, topColor = '#ffffff', botColor = 'rgba(255,255,255,0.90)'
+
+  if (/^RMF\b/.test(upper)) {
+    // Cohesive RMF brand badge (yellow + deep navy)
+    c1 = '#ffd60a'
+    c2 = '#d98a00'
+    accent = '#14213d'
+    topLine = 'RMF'
+    topColor = '#14213d'
+    const rest = clean.replace(/^RMF\s*/i, '').replace(/^w\s+/i, '').trim()
+    botLine = (rest || 'FM').toUpperCase().slice(0, 11)
+    botColor = '#14213d'
+  } else if (/^ESKA\b/.test(upper)) {
+    // Cohesive Eska brand badge (orange + deep royal blue)
+    c1 = '#ff7b00'
+    c2 = '#d93800'
+    accent = '#0d2b6b'
+    topLine = 'ESKA'
+    topColor = '#ffffff'
+    const rest = clean.replace(/^ESKA\s*/i, '').trim()
+    botLine = (rest || 'HITS').toUpperCase().slice(0, 11)
+    botColor = '#ffe4a8'
+  } else {
+    // Vibrant deterministic gradient for all other stations
+    let h = 0
+    for (const c of raw) { h = ((h << 5) - h) + c.charCodeAt(0); h |= 0 }
+    const hue = Math.abs(h) % 360
+    const hue2 = (hue + 38) % 360
+    c1 = `hsl(${hue}, 68%, 48%)`
+    c2 = `hsl(${hue2}, 72%, 22%)`
+    accent = `hsla(${hue}, 90%, 78%, 0.28)`
+    const words = clean.split(/\s+/).filter(Boolean)
+    if (words.length >= 2) {
+      topLine = words[0].slice(0, 10)
+      botLine = words[1].slice(0, 10)
+    } else {
+      topLine = (words[0] || 'R').slice(0, 10)
+      botLine = ''
+    }
+  }
+
+  const fitSize = (txt, max = 118, min = 56) => {
+    const len = txt.length
+    if (len <= 4) return max
+    if (len <= 6) return Math.round(max * 0.80)
+    if (len <= 8) return Math.round(max * 0.66)
+    return Math.max(min, Math.round(max * 0.54))
+  }
+
+  const isBrandPill = /^RMF\b|^ESKA\b/.test(upper)
+  const textSvg = botLine
+    ? isBrandPill
+      ? `<text x="256" y="196" text-anchor="middle" dominant-baseline="middle" font-family="system-ui,-apple-system,sans-serif" font-size="${fitSize(topLine, 154, 96)}" font-weight="900" letter-spacing="4" fill="${topColor}">${escapeXml(topLine)}</text>`
+        + `<rect x="46" y="284" width="420" height="108" rx="54" fill="${accent}" opacity="0.94"/>`
+        + `<text x="256" y="340" text-anchor="middle" dominant-baseline="middle" font-family="system-ui,-apple-system,sans-serif" font-size="${fitSize(botLine, 84, 52)}" font-weight="800" letter-spacing="1" fill="${isBrandPill && /^RMF\b/.test(upper) ? '#ffd60a' : botColor}">${escapeXml(botLine)}</text>`
+      : `<text x="256" y="216" text-anchor="middle" dominant-baseline="middle" font-family="system-ui,-apple-system,sans-serif" font-size="${fitSize(topLine, 108, 56)}" font-weight="800" fill="${topColor}">${escapeXml(topLine)}</text>`
+        + `<text x="256" y="314" text-anchor="middle" dominant-baseline="middle" font-family="system-ui,-apple-system,sans-serif" font-size="${fitSize(botLine, 92, 50)}" font-weight="700" fill="${botColor}">${escapeXml(botLine)}</text>`
+    : `<text x="256" y="264" text-anchor="middle" dominant-baseline="middle" font-family="system-ui,-apple-system,sans-serif" font-size="${fitSize(topLine, 128, 60)}" font-weight="800" fill="${topColor}">${escapeXml(topLine)}</text>`
+
+  // Subtle decorative broadcast arcs + soft light glow (512x512 for crisp iOS lock screen & list)
+  const deco = isBrandPill
+    ? `<circle cx="430" cy="86" r="140" fill="rgba(255,255,255,0.16)"/>`
+    : `<circle cx="410" cy="96" r="170" fill="${accent}"/><g fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="18" stroke-linecap="round"><path d="M96 420 A160 160 0 0 1 256 260"/><path d="M40 420 A216 216 0 0 1 256 204"/></g>`
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs><rect width="512" height="512" fill="url(#g)"/>${deco}<rect width="512" height="512" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="20"/>${textSvg}</svg>`
+  const uri = `data:image/svg+xml,${encodeURIComponent(svg)}`
+  _svgArtCache.set(raw, uri)
+  return uri
 }
 
 function getStationBgColor(idStr) {
@@ -287,17 +360,57 @@ function stationMatchesGenre(station, genre) {
   return genre.tags.some(t => tags.includes(t))
 }
 
-async function fetchFromApi(base, tagList, limit = 40, country = '') {
-  const params = new URLSearchParams({ hidebroken: 'true', order: 'votes', reverse: 'true', limit: String(limit), tagList })
-  if (country) params.set('countrycode', country)
-  const r = await fetch(`${base}/json/stations/search?${params}`)
-  if (!r.ok) throw new Error(`radio-browser ${r.status}`)
-  return r.json()
+// Cache broken external favicon URLs for 7 days so dead 404/DNS URLs aren't retried on every load
+const BROKEN_FAV_KEY = 'pwa-broken-favs'
+const BROKEN_FAV_TS  = 'pwa-broken-favs-ts'
+const DEAD_FAV_HOSTS = ['d3kle7qwymxpcy.cloudfront.net']
+const _brokenFavs = (() => {
+  try {
+    const ts = Number(localStorage.getItem(BROKEN_FAV_TS) || 0)
+    if (Date.now() - ts > 7 * 86400000) {
+      localStorage.removeItem(BROKEN_FAV_KEY)
+      localStorage.setItem(BROKEN_FAV_TS, String(Date.now()))
+      return new Set()
+    }
+    const arr = JSON.parse(localStorage.getItem(BROKEN_FAV_KEY) || '[]')
+    return new Set(Array.isArray(arr) ? arr : [])
+  } catch {
+    return new Set()
+  }
+})()
+
+function markFavBroken(url) {
+  if (!url || !url.startsWith('https://') || _brokenFavs.has(url)) return
+  _brokenFavs.add(url)
+  try {
+    // Cap stored list so localStorage never grows unbounded
+    const list = _brokenFavs.size > 400 ? [..._brokenFavs].slice(-400) : [..._brokenFavs]
+    localStorage.setItem(BROKEN_FAV_KEY, JSON.stringify(list))
+    if (!localStorage.getItem(BROKEN_FAV_TS)) {
+      localStorage.setItem(BROKEN_FAV_TS, String(Date.now()))
+    }
+  } catch {}
 }
 
 function sanitizeStationImageUrl(url) {
-  if (!url || typeof url !== 'string') return ''
-  return url.startsWith('https://') ? url : ''
+  if (!url || typeof url !== 'string' || !url.startsWith('https://')) return ''
+  if (_brokenFavs.has(url)) return ''
+  if (DEAD_FAV_HOSTS.some(h => url.includes(h))) return ''
+  return url
+}
+
+function getSafeStationArt(station) {
+  if (!station) return null
+  const fav = sanitizeStationImageUrl(station.favicon)
+  return fav || stationGradientArt(station.name)
+}
+
+function handleStationArtError(e, station) {
+  const img = e.currentTarget
+  const failed = img.getAttribute('src')
+  img.onerror = null
+  if (failed && failed.startsWith('https://')) markFavBroken(failed)
+  img.src = stationGradientArt(station?.name || 'R')
 }
 
 const _MS = 'dcb926b09ba67793bdd9d72dcbfc6441'
@@ -353,7 +466,76 @@ const Ic = {
   volLow:   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>,
   volMute:  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>,
   snow:     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M20 16l-4-4 4-4M4 8l4 4-4 4M16 4l-4 4-4-4M8 20l4-4 4 4"/></svg>,
+  timer:    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9 2h6"/><path d="M12 2v3"/></svg>,
+  arrowUp:  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>,
 }
+
+const SLEEP_OPTIONS = [0, 15, 30, 45, 60]
+const RECENT_KEY = 'pwa-recent-stations'
+const MAX_RECENT = 5
+
+// Memoized station row — prevents re-rendering 1000 rows on volume/online/timer ticks
+const StationRow = memo(function StationRow({
+  station,
+  absIdx,
+  isActive,
+  isPlaying,
+  isBuffering,
+  isFav,
+  isTvFocus,
+  onSelect,
+  onToggleFav,
+  setRowRef,
+}) {
+  const imgSrc = getSafeStationArt(station)
+  return (
+    <div
+      role="listitem"
+      ref={el => { setRowRef(absIdx, el) }}
+      tabIndex={-1}
+      className={`pwa-station-row${isActive ? ' active' : ''}${isTvFocus ? ' tv-focus' : ''}`}
+      style={{ '--row-bg': getStationBgColor(station.id) }}
+    >
+      <button
+        className="pwa-station-btn"
+        onClick={() => onSelect(station)}
+        aria-pressed={isActive}
+        aria-label={`Odtwórz ${station.name}`}
+      >
+        <img
+          src={imgSrc}
+          alt=""
+          className="pwa-row-art"
+          loading="lazy"
+          decoding="async"
+          width="40"
+          height="40"
+          onError={e => handleStationArtError(e, station)}
+        />
+        <div className="pwa-row-info">
+          <span className="pwa-row-name">{station.name}</span>
+          {station.countrycode && <span className="pwa-row-country">{station.countrycode}</span>}
+        </div>
+        {isActive && isPlaying && (
+          <span className="pwa-card-eq" aria-hidden="true">
+            <span /><span /><span /><span />
+          </span>
+        )}
+        {isActive && isBuffering && !isPlaying && (
+          <span className="pwa-row-dot buffering" aria-hidden="true" />
+        )}
+      </button>
+      <button
+        className={`pwa-fav-btn${isFav ? ' active' : ''}`}
+        onClick={e => onToggleFav(station, e)}
+        aria-label={isFav ? 'Usuń z ulubionych' : 'Dodaj do ulubionych'}
+        tabIndex={-1}
+      >
+        {isFav ? Ic.heart : Ic.heartOut}
+      </button>
+    </div>
+  )
+})
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function RadioPWA() {
@@ -362,10 +544,12 @@ export default function RadioPWA() {
   const [currentStation, setCurrentStation] = useState(null)
   const [isPlaying, setIsPlaying] = useState(false)
   const [isBuffering, setIsBuffering] = useState(false)
+  const [isReconnecting, setIsReconnecting] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(0) // 0 = ok, 1 = failed once, 2 = failed 2+ times
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine !== false : true))
   const [genreId, setGenreId] = useState('all')
   const [nowPlaying, setNowPlaying] = useState('')
   const [streamIdx, setStreamIdx] = useState(0)
-  const [loadingApi, setLoadingApi] = useState(false)
   const [searchQuery, setSearchQuery]     = useState('')
   const [polandOnly, setPolandOnly]       = useState(true)
   const [onlineCount, setOnlineCount]     = useState(0)
@@ -385,6 +569,16 @@ export default function RadioPWA() {
       return new Map(arr.map(s => [s.id, s]))
     } catch { return new Map() }
   })
+  const [recentStations, setRecentStations]   = useState(() => {
+    try {
+      const arr = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]')
+      return Array.isArray(arr) ? arr.slice(0, MAX_RECENT) : []
+    } catch { return [] }
+  })
+  const [sleepEndAt, setSleepEndAt]           = useState(null)
+  const [sleepMinutesLeft, setSleepMinutesLeft] = useState(0)
+  const [showSleepMenu, setShowSleepMenu]     = useState(false)
+  const [showScrollTop, setShowScrollTop]     = useState(false)
   const [searchApiResults, setSearchApiResults] = useState([])
   const [initialLoading, setInitialLoading]   = useState(false)
   const [volume, setVolume]                   = useState(() => {
@@ -425,18 +619,18 @@ export default function RadioPWA() {
   const [showSearchModal, setShowSearchModal] = useState(false)
   const [searchDraft, setSearchDraft]         = useState('')
   const [isNameTooLong, setIsNameTooLong]     = useState(false)
-  const isTV = useMemo(() => window.matchMedia('(hover: none) and (pointer: coarse)').matches === false && !('ontouchstart' in window), [])
 
   const audioRef           = useRef(null)
   const listRef            = useRef(null)
   const stationNameRef     = useRef(null)
+  const sleepWrapRef       = useRef(null)
   const tvRowRefs          = useRef([])
   const prevVolumeRef      = useRef(1)
-  const failedUrls         = useRef(new Set())
   const isPlayingRef       = useRef(false)
   const wantPlayRef        = useRef(false)
   const playAttemptRef     = useRef(0)
   const retryCountRef      = useRef(0)
+  const stationFailMapRef  = useRef(new Map())
   const stallTimerRef      = useRef(null)
   const reconnectTimerRef  = useRef(null)
   const lastAudioTimeRef   = useRef(0)
@@ -652,8 +846,8 @@ export default function RadioPWA() {
 
   // ─── Auto-load cached Polish stations instantly from device ──────────────
   useEffect(() => {
-    const CACHE_KEY = 'pwa-pl-cache'
-    const CACHE_TS  = 'pwa-pl-cache-ts'
+    const CACHE_KEY = 'pwa-pl-cache-v2'
+    const CACHE_TS  = 'pwa-pl-cache-v2-ts'
     let hasCache = false
     const cached = localStorage.getItem(CACHE_KEY)
     const ts     = Number(localStorage.getItem(CACHE_TS) || 0)
@@ -679,7 +873,7 @@ export default function RadioPWA() {
       for (const base of API_BASES) {
         try {
           const r = await fetch(
-            `${base}/json/stations/search?countrycode=PL&hidebroken=true&order=votes&reverse=true&limit=300`,
+            `${base}/json/stations/search?countrycode=PL&hidebroken=true&order=votes&reverse=true&limit=1200`,
             { signal: controller.signal }
           )
           if (!r.ok) continue
@@ -688,7 +882,7 @@ export default function RadioPWA() {
           const fresh = data
             .filter(s => {
               const u = s.url_resolved || s.url || ''
-              return u.startsWith('https://') && !existing.has(u)
+              return s.lastcheckok !== 0 && u.startsWith('https://') && !existing.has(u)
             })
             .map(s => ({
               id: s.stationuuid,
@@ -747,6 +941,8 @@ export default function RadioPWA() {
     if (!isRetry) retryCountRef.current = 0
 
     setIsBuffering(true)
+    setLoadFailed(0)
+    if (!isRetry) setIsReconnecting(false)
     setCurrentStation(station)
     setStreamIdx(safeIdx)
     if (!isRetry) setNowPlaying('')
@@ -792,8 +988,12 @@ export default function RadioPWA() {
     const attempt = retryCountRef.current
     const maxRetries = 8
     if (attempt >= maxRetries) {
+      const nextFails = (stationFailMapRef.current.get(station.id) || 0) + 1
+      stationFailMapRef.current.set(station.id, nextFails)
       setIsBuffering(false)
+      setIsReconnecting(false)
       setIsPlaying(false)
+      setLoadFailed(nextFails >= 2 ? 2 : 1)
       return
     }
     const urls = (station.streamCandidates && station.streamCandidates.length > 0)
@@ -804,6 +1004,7 @@ export default function RadioPWA() {
     const delay = immediate ? 200 : (delays[Math.min(attempt, delays.length - 1)] || 10000)
     retryCountRef.current = attempt + 1
     setIsBuffering(true)
+    setIsReconnecting(true)
     reconnectTimerRef.current = setTimeout(() => {
       if (!wantPlayRef.current) return
       startStream(station, nextIdx, true)
@@ -813,10 +1014,28 @@ export default function RadioPWA() {
   useEffect(() => { scheduleReconnectRef.current = scheduleReconnect }, [scheduleReconnect])
 
   // ─── Play / Pause helpers ────────────────────────────────────────────────
+  const recordRecent = useCallback((station) => {
+    if (!station?.id) return
+    setRecentStations(prev => {
+      const next = [station, ...prev.filter(s => s.id !== station.id)].slice(0, MAX_RECENT)
+      try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)) } catch {}
+      return next
+    })
+  }, [])
+
   const playStation = useCallback((station, urlIdx = 0) => {
-    failedUrls.current.clear()
+    recordRecent(station)
     startStream(station, urlIdx, false)
-  }, [startStream])
+  }, [recordRecent, startStream])
+
+  const handleSelectRow = useCallback((station) => {
+    setTvFocusIdx(-1)
+    playStation(station)
+  }, [playStation])
+
+  const setRowRef = useCallback((idx, el) => {
+    tvRowRefs.current[idx] = el
+  }, [])
 
   const pausePlayback = useCallback(() => {
     wantPlayRef.current = false
@@ -825,8 +1044,62 @@ export default function RadioPWA() {
     clearTimeout(reconnectTimerRef.current)
     audioRef.current?.pause()
     setIsBuffering(false)
+    setIsReconnecting(false)
+    setLoadFailed(0)
     setIsPlaying(false)
   }, [])
+
+  // ─── Sleep Timer (100% local, zero network cost) ─────────────────────────
+  const setSleepTimer = useCallback((minutes) => {
+    setShowSleepMenu(false)
+    if (!minutes) {
+      setSleepEndAt(null)
+      setSleepMinutesLeft(0)
+      return
+    }
+    setSleepEndAt(Date.now() + minutes * 60000)
+    setSleepMinutesLeft(minutes)
+  }, [])
+
+  useEffect(() => {
+    if (!sleepEndAt) return
+    const tick = () => {
+      const remainingMs = sleepEndAt - Date.now()
+      if (remainingMs <= 0) {
+        setSleepEndAt(null)
+        setSleepMinutesLeft(0)
+        pausePlayback()
+        return
+      }
+      setSleepMinutesLeft(Math.ceil(remainingMs / 60000))
+    }
+    tick()
+    const id = setInterval(tick, 10000)
+    return () => clearInterval(id)
+  }, [sleepEndAt, pausePlayback])
+
+  useEffect(() => {
+    if (!showSleepMenu) return
+    const onDocClick = (e) => {
+      if (sleepWrapRef.current && !sleepWrapRef.current.contains(e.target)) {
+        setShowSleepMenu(false)
+      }
+    }
+    document.addEventListener('pointerdown', onDocClick)
+    return () => document.removeEventListener('pointerdown', onDocClick)
+  }, [showSleepMenu])
+
+  // ─── Track mobile scroll-to-top button visibility (no re-render per px) ──
+  useEffect(() => {
+    const el = listRef.current
+    if (!el) return
+    const onScroll = () => {
+      const next = el.scrollTop > 380
+      setShowScrollTop(prev => (prev === next ? prev : next))
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => el.removeEventListener('scroll', onScroll)
+  }, [maintenanceMode])
 
   // ─── Toggle favorite ──────────────────────────────────────────────────────
   const toggleFavorite = useCallback((station, e) => {
@@ -871,10 +1144,15 @@ export default function RadioPWA() {
       clearTimeout(stallTimerRef.current)
       clearTimeout(reconnectTimerRef.current)
       retryCountRef.current = 0
+      if (currentStationRef.current?.id) {
+        stationFailMapRef.current.delete(currentStationRef.current.id)
+      }
       lastAudioTimeRef.current = audio.currentTime || 0
       lastProgressTsRef.current = Date.now()
       setIsPlaying(true)
       setIsBuffering(false)
+      setIsReconnecting(false)
+      setLoadFailed(0)
     }
     const onPause = () => {
       setIsPlaying(false)
@@ -882,6 +1160,7 @@ export default function RadioPWA() {
         clearTimeout(stallTimerRef.current)
         clearTimeout(reconnectTimerRef.current)
         setIsBuffering(false)
+        setIsReconnecting(false)
       }
     }
     const onWaiting = () => {
@@ -960,14 +1239,22 @@ export default function RadioPWA() {
         startStream(station, streamIdxRef.current, true)
       }
     }
-    const onOnline = () => tryRecover()
+    const onOnline = () => {
+      setIsOnline(true)
+      tryRecover()
+    }
+    const onOffline = () => {
+      setIsOnline(false)
+    }
     const onVisibility = () => {
       if (document.visibilityState === 'visible') tryRecover()
     }
     window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
       window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
       document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [startStream])
@@ -1039,7 +1326,7 @@ export default function RadioPWA() {
       if (localCount >= 12) return // enough local results, save mobile data
       for (const base of API_BASES) {
         try {
-          const params = new URLSearchParams({ name: q, hidebroken: 'true', order: 'votes', reverse: 'true', limit: '20' })
+          const params = new URLSearchParams({ name: q, hidebroken: 'true', order: 'votes', reverse: 'true', limit: '50' })
           const r = await fetch(`${base}/json/stations/search?${params}`)
           if (!r.ok) continue
           const data = await r.json()
@@ -1226,9 +1513,7 @@ export default function RadioPWA() {
 
 
   // ─── Derived ─────────────────────────────────────────────────────────────
-  const art = currentStation
-    ? (currentStation.favicon || stationGradientArt(currentStation.name))
-    : null
+  const art = getSafeStationArt(currentStation)
 
   const activeFilters = (genreId !== 'all' ? 1 : 0) + (polandOnly ? 1 : 0)
   const effectiveVolume = isMuted ? 0 : volume
@@ -1289,6 +1574,39 @@ export default function RadioPWA() {
           </div>
 
           <div className="pwa-header-right">
+            <div className="pwa-sleep-wrap" ref={sleepWrapRef}>
+              <button
+                type="button"
+                className={`pwa-snow-toggle pwa-sleep-toggle${sleepEndAt ? ' active' : ''}`}
+                onClick={() => setShowSleepMenu(v => !v)}
+                aria-expanded={showSleepMenu}
+                aria-haspopup="menu"
+                aria-label={sleepEndAt ? `Wyłącznik czasowy: ${sleepMinutesLeft} min` : 'Wyłącznik czasowy'}
+                title={sleepEndAt ? `Wyłączy się za ${sleepMinutesLeft} min` : 'Wyłącznik czasowy (Sleep Timer)'}
+              >
+                {Ic.timer}
+                {sleepEndAt && <span className="pwa-sleep-badge">{sleepMinutesLeft}</span>}
+              </button>
+              {showSleepMenu && (
+                <div className="pwa-sleep-menu" role="menu" aria-label="Wyłącznik czasowy">
+                  <p className="pwa-sleep-title">Wyłącz za:</p>
+                  {SLEEP_OPTIONS.map(mins => {
+                    const isSelected = mins === 0 ? !sleepEndAt : (sleepEndAt && sleepMinutesLeft > mins - 15 && sleepMinutesLeft <= mins)
+                    return (
+                      <button
+                        key={mins}
+                        type="button"
+                        role="menuitem"
+                        className={`pwa-sleep-option${isSelected ? ' active' : ''}`}
+                        onClick={() => setSleepTimer(mins)}
+                      >
+                        {mins === 0 ? 'Wyłączony' : `${mins} min`}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
             <button
               type="button"
               className={`pwa-snow-toggle${snowEnabled ? ' active' : ''}`}
@@ -1314,7 +1632,7 @@ export default function RadioPWA() {
               <img
                 src={art} alt={currentStation?.name || ''}
                 className="pwa-station-logo"
-                onError={e => { e.currentTarget.src = stationGradientArt(currentStation?.name || 'R') }}
+                onError={e => handleStationArtError(e, currentStation)}
               />
             ) : (
               <div className="pwa-station-logo placeholder-logo">{Ic.music}</div>
@@ -1337,9 +1655,25 @@ export default function RadioPWA() {
                 {currentStation?.name || 'Wybierz stację...'}
               </h1>
             </div>
-            {nowPlaying && <p className="pwa-now-song" title={nowPlaying}>{nowPlaying}</p>}
-            {isBuffering && !isPlaying && <p className="pwa-status">Łączenie...</p>}
-            {currentStation && !isBuffering && !isPlaying && <p className="pwa-status">Zatrzymano</p>}
+            <div className="pwa-status-line" aria-live="polite">
+              {!isOnline ? (
+                <span className="pwa-status offline">Brak internetu</span>
+              ) : loadFailed >= 2 ? (
+                <span className="pwa-status offline">Stacja chwilowo niedostępna</span>
+              ) : loadFailed === 1 ? (
+                <span className="pwa-status offline">Nie udało się — kliknij ponownie</span>
+              ) : isReconnecting ? (
+                <span className="pwa-status reconnecting">Ponawianie połączenia...</span>
+              ) : isBuffering ? (
+                <span className="pwa-status">Łączenie...</span>
+              ) : isPlaying ? (
+                <span className="pwa-status live">Na żywo</span>
+              ) : currentStation ? (
+                <span className="pwa-status idle">Zatrzymano</span>
+              ) : nowPlaying ? (
+                <span className="pwa-now-song" title={nowPlaying}>{nowPlaying}</span>
+              ) : null}
+            </div>
           </div>
 
           <nav className="pwa-controls" aria-label="Odtwarzanie">
@@ -1503,54 +1837,50 @@ export default function RadioPWA() {
 
         {/* Station list */}
         <div className="pwa-station-list" role="list" ref={listRef}>
+          {activeTab === 'all' && !searchQuery.trim() && recentStations.length > 0 && (
+            <div className="pwa-recent-section" aria-label="Ostatnio słuchane">
+              <p className="pwa-recent-title">Ostatnio słuchane</p>
+              <div className="pwa-recent-row">
+                {recentStations.slice(0, MAX_RECENT).map(rs => {
+                  const isRecActive = currentStation?.id === rs.id
+                  return (
+                    <button
+                      key={rs.id}
+                      type="button"
+                      className={`pwa-recent-chip${isRecActive ? ' active' : ''}`}
+                      onClick={() => { setTvFocusIdx(-1); playStation(rs) }}
+                      title={rs.name}
+                    >
+                      <img
+                        src={getSafeStationArt(rs)}
+                        alt=""
+                        className="pwa-recent-art"
+                        onError={e => handleStationArtError(e, rs)}
+                      />
+                      <span className="pwa-recent-name">{rs.name}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
           {filteredStations.map((s, absIdx) => {
             const isActive = currentStation?.id === s.id
-            const imgSrc   = s.favicon || stationGradientArt(s.name)
-            const isFav    = favorites.has(s.id)
-            const isTvFocus = tvFocusIdx === absIdx
             return (
-              <div
+              <StationRow
                 key={s.id}
-                role="listitem"
-                ref={el => { tvRowRefs.current[absIdx] = el }}
-                tabIndex={-1}
-                className={`pwa-station-row${isActive ? ' active' : ''}${isTvFocus ? ' tv-focus' : ''}`}
-                style={{ '--row-bg': getStationBgColor(s.id) }}
-              >
-                <button
-                  className="pwa-station-btn"
-                  onClick={() => { setTvFocusIdx(-1); playStation(s) }}
-                  aria-pressed={isActive}
-                  aria-label={`Odtwórz ${s.name}`}
-                >
-                  <img
-                    src={imgSrc} alt=""
-                    className="pwa-row-art"
-                    loading="lazy"
-                    onError={e => { e.currentTarget.src = stationGradientArt(s.name) }}
-                  />
-                  <div className="pwa-row-info">
-                    <span className="pwa-row-name">{s.name}</span>
-                    {s.countrycode && <span className="pwa-row-country">{s.countrycode}</span>}
-                  </div>
-                  {isActive && isPlaying && (
-                    <span className="pwa-card-eq" aria-hidden="true">
-                      <span/><span/><span/><span/>
-                    </span>
-                  )}
-                  {isActive && isBuffering && !isPlaying && (
-                    <span className="pwa-row-dot buffering" aria-hidden="true" />
-                  )}
-                </button>
-                <button
-                  className={`pwa-fav-btn${isFav ? ' active' : ''}`}
-                  onClick={e => toggleFavorite(s, e)}
-                  aria-label={isFav ? 'Usuń z ulubionych' : 'Dodaj do ulubionych'}
-                  tabIndex={-1}
-                >
-                  {isFav ? Ic.heart : Ic.heartOut}
-                </button>
-              </div>
+                station={s}
+                absIdx={absIdx}
+                isActive={isActive}
+                isPlaying={isActive && isPlaying}
+                isBuffering={isActive && isBuffering}
+                isFav={favorites.has(s.id)}
+                isTvFocus={tvFocusIdx === absIdx}
+                onSelect={handleSelectRow}
+                onToggleFav={toggleFavorite}
+                setRowRef={setRowRef}
+              />
             )
           })}
 
@@ -1564,6 +1894,19 @@ export default function RadioPWA() {
         </div>{/* /pwa-station-list */}
 
       </div>} {/* /pwa-layout */}
+
+      {/* Scroll-to-top button (mobile/tablet, shown when scrolled down) */}
+      {!maintenanceMode && showScrollTop && (
+        <button
+          type="button"
+          className="pwa-scroll-top"
+          onClick={() => listRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label="Wróć na górę listy"
+          title="Wróć na górę"
+        >
+          {Ic.arrowUp}
+        </button>
+      )}
 
       {/* Filter panel — bottom sheet */}
       {!maintenanceMode && showFilterPanel && (

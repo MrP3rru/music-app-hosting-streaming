@@ -93,6 +93,8 @@ html, body, #root {
 
 /* ─── Header ─────────────────────────────────────────────────────────────────── */
 .pwa-header {
+  position: relative;
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -191,6 +193,96 @@ html, body, #root {
 
 .pwa-snow-toggle:active {
   transform: scale(0.9);
+}
+
+/* ─── Sleep Timer dropdown ───────────────────────────────────────────────────── */
+.pwa-sleep-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.pwa-sleep-toggle {
+  position: relative;
+}
+
+.pwa-sleep-toggle.active {
+  color: var(--accent-light);
+  background: rgba(255, 107, 43, 0.16);
+  border-color: rgba(255, 107, 43, 0.48);
+  box-shadow: 0 0 10px rgba(255, 107, 43, 0.25);
+}
+
+.pwa-sleep-badge {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.56rem;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.pwa-sleep-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 320;
+  min-width: 132px;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(10, 20, 38, 0.96);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  animation: modal-pop 0.14s ease;
+}
+
+.pwa-sleep-title {
+  padding: 4px 8px 3px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+}
+
+.pwa-sleep-option {
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: rgba(242, 245, 248, 0.85);
+  font-size: 0.80rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 110ms, color 110ms;
+}
+
+.pwa-sleep-option:hover,
+.pwa-sleep-option:focus-visible {
+  background: rgba(255, 255, 255, 0.10);
+  color: #fff;
+  outline: none;
+}
+
+.pwa-sleep-option.active {
+  background: rgba(255, 107, 43, 0.22);
+  color: var(--accent-light);
 }
 
 /* ─── Seasonal background snow ───────────────────────────────────────────────── */
@@ -382,13 +474,54 @@ html, body, #root {
   display: block;
 }
 
+/* Fixed-height status line — never shifts layout when status text changes */
+.pwa-status-line {
+  height: 18px;
+  line-height: 18px;
+  margin-top: 4px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+
 .pwa-status {
-  margin-top: 3px;
+  margin-top: 0;
   font-size: 0.70rem;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--accent);
-  opacity: 0.7;
+  opacity: 0.9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pwa-status.live {
+  color: #4ade80;
+}
+
+.pwa-status.live::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4ade80;
+  margin-right: 6px;
+  vertical-align: middle;
+  box-shadow: 0 0 6px rgba(74, 222, 128, 0.7);
+}
+
+.pwa-status.reconnecting {
+  color: var(--accent-light);
+}
+
+.pwa-status.offline {
+  color: #f87171;
+}
+
+.pwa-status.idle {
+  color: var(--text-dim);
 }
 
 /* ─── Playback controls ───────────────────────────────────────────────────────── */
@@ -1035,6 +1168,121 @@ html, body, #root {
   transition: background 120ms;
 }
 
+/* ─── Recently played chips (max 5 at top of station list) ───────────────────── */
+.pwa-recent-section {
+  flex-shrink: 0;
+  padding: 2px 0 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.pwa-recent-title {
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+  margin: 0 2px 6px;
+}
+
+.pwa-recent-row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.pwa-recent-row::-webkit-scrollbar {
+  display: none;
+}
+
+.pwa-recent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(242, 245, 248, 0.88);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 170px;
+  transition: background 120ms, border-color 120ms, transform 80ms;
+}
+
+.pwa-recent-chip:hover {
+  background: rgba(255, 255, 255, 0.10);
+}
+
+.pwa-recent-chip.active {
+  background: rgba(255, 107, 43, 0.18);
+  border-color: rgba(255, 107, 43, 0.48);
+  color: var(--accent-light);
+}
+
+.pwa-recent-chip:active {
+  transform: scale(0.95);
+}
+
+.pwa-recent-art {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.pwa-recent-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ─── Mobile scroll-to-top floating button ───────────────────────────────────── */
+.pwa-scroll-top {
+  position: fixed;
+  right: 16px;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 120;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 107, 43, 0.55);
+  background: rgba(12, 24, 44, 0.90);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--accent-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  animation: modal-pop 0.16s ease;
+  transition: transform 100ms, background 120ms;
+}
+
+.pwa-scroll-top svg {
+  width: 22px;
+  height: 22px;
+}
+
+.pwa-scroll-top:active {
+  transform: scale(0.9);
+  background: rgba(255, 107, 43, 0.28);
+}
+
+@media (min-width: 1100px) and (min-height: 600px) {
+  .pwa-scroll-top {
+    display: none;
+  }
+}
+
 /* ─── Station list — row style (like desktop app) ───────────────────────────── */
 .pwa-station-list {
   flex: 1 1 0;
@@ -1225,9 +1473,7 @@ html, body, #root {
     height: min(940px, 100%);
     border-radius: 22px;
     border: 1px solid rgba(255, 255, 255, 0.10);
-    background: rgba(6, 14, 26, 0.62);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    background: rgba(6, 14, 26, 0.86);
     box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   }
 }
@@ -1246,9 +1492,7 @@ html, body, #root {
     height: min(860px, 100%);
     border-radius: 24px;
     border: 1px solid rgba(255, 255, 255, 0.10);
-    background: rgba(6, 14, 26, 0.62);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    background: rgba(6, 14, 26, 0.86);
     box-shadow: 0 24px 64px rgba(0, 0, 0, 0.50), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     display: grid;
     grid-template-rows: auto auto 1fr auto auto;
@@ -1315,6 +1559,10 @@ html, body, #root {
   .pwa-station-info {
     flex: 0 0 auto;
     width: 100%;
+  }
+
+  .pwa-status-line {
+    justify-content: center;
   }
 
   .pwa-tabs {
