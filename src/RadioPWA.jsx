@@ -952,6 +952,8 @@ export default function RadioPWA() {
 
     clearTimeout(stallTimerRef.current)
     clearTimeout(reconnectTimerRef.current)
+    stallTimerRef.current = null
+    reconnectTimerRef.current = null
     const attemptId = ++playAttemptRef.current
     wantPlayRef.current = true
     if (!isRetry) retryCountRef.current = 0
@@ -968,11 +970,12 @@ export default function RadioPWA() {
     lastAudioTimeRef.current = 0
     lastProgressTsRef.current = Date.now()
 
-    // Connect timeout: if stream hasn't started within 8s, auto-retry / try fallback
+    // Connect timeout: if stream hasn't started within 10s, auto-retry / try fallback
     stallTimerRef.current = setTimeout(() => {
+      stallTimerRef.current = null
       if (playAttemptRef.current !== attemptId || !wantPlayRef.current) return
       scheduleReconnectRef.current?.()
-    }, 8000)
+    }, 10000)
 
     audio.src = url
     audio.load()
@@ -987,6 +990,7 @@ export default function RadioPWA() {
       // NotAllowedError means browser requires user gesture — don't loop
       if (err?.name === 'NotAllowedError') {
         clearTimeout(stallTimerRef.current)
+        stallTimerRef.current = null
         wantPlayRef.current = false
         setIsBuffering(false)
         setIsPlaying(false)
@@ -999,6 +1003,8 @@ export default function RadioPWA() {
   const scheduleReconnect = useCallback((immediate = false) => {
     clearTimeout(stallTimerRef.current)
     clearTimeout(reconnectTimerRef.current)
+    stallTimerRef.current = null
+    reconnectTimerRef.current = null
     const station = currentStationRef.current
     if (!station || !wantPlayRef.current) return
     const attempt = retryCountRef.current
@@ -1006,6 +1012,7 @@ export default function RadioPWA() {
     if (attempt >= maxRetries) {
       const nextFails = (stationFailMapRef.current.get(station.id) || 0) + 1
       stationFailMapRef.current.set(station.id, nextFails)
+      wantPlayRef.current = false
       setIsBuffering(false)
       setIsReconnecting(false)
       setIsPlaying(false)
@@ -1022,6 +1029,7 @@ export default function RadioPWA() {
     setIsBuffering(true)
     setIsReconnecting(true)
     reconnectTimerRef.current = setTimeout(() => {
+      reconnectTimerRef.current = null
       if (!wantPlayRef.current) return
       startStream(station, nextIdx, true)
     }, delay)
@@ -1058,6 +1066,8 @@ export default function RadioPWA() {
     playAttemptRef.current += 1
     clearTimeout(stallTimerRef.current)
     clearTimeout(reconnectTimerRef.current)
+    stallTimerRef.current = null
+    reconnectTimerRef.current = null
     audioRef.current?.pause()
     setIsBuffering(false)
     setIsReconnecting(false)
@@ -1147,18 +1157,17 @@ export default function RadioPWA() {
       clearTimeout(stallTimerRef.current)
       const attemptId = playAttemptRef.current
       stallTimerRef.current = setTimeout(() => {
+        stallTimerRef.current = null
         if (playAttemptRef.current !== attemptId || !wantPlayRef.current) return
         scheduleReconnectRef.current?.()
-      }, 8000)
+      }, 10000)
     }
 
-    const onPlay = () => {
-      lastProgressTsRef.current = Date.now()
-      setIsPlaying(true)
-    }
-    const onPlaying = () => {
+    const markPlayingHealthy = () => {
       clearTimeout(stallTimerRef.current)
       clearTimeout(reconnectTimerRef.current)
+      stallTimerRef.current = null
+      reconnectTimerRef.current = null
       retryCountRef.current = 0
       if (currentStationRef.current?.id) {
         stationFailMapRef.current.delete(currentStationRef.current.id)
@@ -1170,22 +1179,49 @@ export default function RadioPWA() {
       setIsReconnecting(false)
       setLoadFailed(0)
     }
+
+    const onPlay = () => {
+      lastProgressTsRef.current = Date.now()
+      setIsPlaying(true)
+    }
+    const onPlaying = () => {
+      markPlayingHealthy()
+    }
+    const onTimeUpdate = () => {
+      if (!wantPlayRef.current) return
+      const t = audio.currentTime || 0
+      if (t > lastAudioTimeRef.current + 0.05) {
+        lastAudioTimeRef.current = t
+        lastProgressTsRef.current = Date.now()
+        // Always clear stuck buffering/reconnecting state if audio is actually advancing (e.g. OpenFM chunked proxy)
+        if (!audio.paused && (stallTimerRef.current || reconnectTimerRef.current)) {
+          markPlayingHealthy()
+        }
+      }
+    }
     const onPause = () => {
       setIsPlaying(false)
       if (!wantPlayRef.current) {
         clearTimeout(stallTimerRef.current)
         clearTimeout(reconnectTimerRef.current)
+        stallTimerRef.current = null
+        reconnectTimerRef.current = null
         setIsBuffering(false)
         setIsReconnecting(false)
       }
     }
     const onWaiting = () => {
       if (!wantPlayRef.current) return
+      // Ignore transient waiting events while browser still has buffered audio to play
+      if (!audio.paused && audio.readyState >= 3) return
       setIsBuffering(true)
       armStallTimer()
     }
     const onStalled = () => {
       if (!wantPlayRef.current) return
+      // Proxy streams (e.g. OpenFM via getradio.reconv.pl) emit 'stalled' between normal burst chunks
+      // while audio continues playing smoothly. Only react if playback truly stops advancing (handled by watchdog).
+      if (!audio.paused && audio.readyState >= 2) return
       setIsBuffering(true)
       armStallTimer()
     }
@@ -1195,6 +1231,7 @@ export default function RadioPWA() {
       scheduleReconnectRef.current?.(true)
     }
     const onError = () => {
+      if (!audio.src || !audio.error) return
       if (!wantPlayRef.current) {
         setIsPlaying(false)
         setIsBuffering(false)
@@ -1203,21 +1240,23 @@ export default function RadioPWA() {
       scheduleReconnectRef.current?.()
     }
 
-    audio.addEventListener('play',    onPlay)
-    audio.addEventListener('playing', onPlaying)
-    audio.addEventListener('pause',   onPause)
-    audio.addEventListener('waiting', onWaiting)
-    audio.addEventListener('stalled', onStalled)
-    audio.addEventListener('ended',   onEnded)
-    audio.addEventListener('error',   onError)
+    audio.addEventListener('play',       onPlay)
+    audio.addEventListener('playing',    onPlaying)
+    audio.addEventListener('timeupdate', onTimeUpdate)
+    audio.addEventListener('pause',      onPause)
+    audio.addEventListener('waiting',    onWaiting)
+    audio.addEventListener('stalled',    onStalled)
+    audio.addEventListener('ended',      onEnded)
+    audio.addEventListener('error',      onError)
     return () => {
-      audio.removeEventListener('play',    onPlay)
-      audio.removeEventListener('playing', onPlaying)
-      audio.removeEventListener('pause',   onPause)
-      audio.removeEventListener('waiting', onWaiting)
-      audio.removeEventListener('stalled', onStalled)
-      audio.removeEventListener('ended',   onEnded)
-      audio.removeEventListener('error',   onError)
+      audio.removeEventListener('play',       onPlay)
+      audio.removeEventListener('playing',    onPlaying)
+      audio.removeEventListener('timeupdate', onTimeUpdate)
+      audio.removeEventListener('pause',      onPause)
+      audio.removeEventListener('waiting',    onWaiting)
+      audio.removeEventListener('stalled',    onStalled)
+      audio.removeEventListener('ended',      onEnded)
+      audio.removeEventListener('error',      onError)
     }
   }, [])
 
@@ -1235,6 +1274,9 @@ export default function RadioPWA() {
         if (t > lastAudioTimeRef.current + 0.01) {
           lastAudioTimeRef.current = t
           lastProgressTsRef.current = Date.now()
+          setIsBuffering(prev => (prev ? false : prev))
+          setIsReconnecting(prev => (prev ? false : prev))
+          setIsPlaying(prev => (prev ? prev : true))
         } else if (Date.now() - lastProgressTsRef.current > 12000) {
           // Stream frozen silently for >12s — force clean reconnect
           scheduleReconnectRef.current?.(true)
@@ -1250,6 +1292,8 @@ export default function RadioPWA() {
       const audio = audioRef.current
       const station = currentStationRef.current
       if (!audio || !station || !wantPlayRef.current) return
+      // Don't interrupt an already-in-flight connection or scheduled retry
+      if (stallTimerRef.current || reconnectTimerRef.current) return
       if (audio.paused || audio.ended || audio.error || audio.readyState < 2) {
         retryCountRef.current = 0
         startStream(station, streamIdxRef.current, true)
